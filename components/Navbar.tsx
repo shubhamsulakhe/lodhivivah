@@ -47,6 +47,7 @@ export default function Navbar() {
   const NAV_LINKS = [
     { href:'/',          label:'Home'        },
     { href:'/profiles',  label:'Find Match'  },
+    { href:'/events',    label:'Events 🎊'   },
     { href:'/premium',   label:'Premium ✦'   },
   ]
 

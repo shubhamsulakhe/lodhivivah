@@ -28,6 +28,7 @@ export default function Footer() {
                 { href:'/register',  label:'Register Free',    hindi:'मुफ्त रजिस्टर'  },
                 { href:'/login',     label:'Login',            hindi:'लॉगिन'           },
                 { href:'/premium',   label:'Premium Plans',    hindi:'प्रीमियम प्लान' },
+                { href:'/events',    label:'Events',           hindi:'कार्यक्रम'       },
                 { href:'/chat',      label:'Messages',         hindi:'मैसेज'           },
                 { href:'/dashboard', label:'Dashboard',        hindi:'डैशबोर्ड'        },
               ].map(l => (

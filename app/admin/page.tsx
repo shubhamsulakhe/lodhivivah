@@ -226,7 +226,7 @@ export default function AdminPage() {
       <div className="pt-20 max-w-7xl mx-auto px-4 sm:px-6 pb-16">
 
         {/* Header */}
-        <div className="py-6 flex items-center justify-between">
+        <div className="py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-black text-[#431407]"
               style={{ fontFamily:'Georgia,serif' }}>
@@ -234,11 +234,18 @@ export default function AdminPage() {
             </h1>
             <p className="text-stone-400 text-sm mt-0.5">Wedly · wedly.co.in</p>
           </div>
-          <button onClick={loadAll}
-            className="flex items-center gap-2 text-sm text-stone-500 hover:text-stone-700
-                       border border-stone-200 px-4 py-2 rounded-xl hover:bg-white transition-all">
-            <RefreshCw className="w-4 h-4"/> Refresh
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button onClick={() => router.push('/admin/events')}
+              className="flex items-center gap-2 text-sm text-orange-700 bg-orange-50 hover:bg-orange-100
+                         font-semibold border border-orange-200 px-4 py-2 rounded-xl transition-all">
+              🎊 Event Registrations
+            </button>
+            <button onClick={loadAll}
+              className="flex items-center gap-2 text-sm text-stone-500 hover:text-stone-700
+                         border border-stone-200 px-4 py-2 rounded-xl hover:bg-white transition-all">
+              <RefreshCw className="w-4 h-4"/> Refresh
+            </button>
+          </div>
         </div>
 
         {/* Stats grid */}
