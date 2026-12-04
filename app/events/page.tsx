@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Logo from '@/components/Logo'
-import { COMMUNITIES } from '@/lib/communities'
+import { COMMUNITIES, getCommunityLogo } from '@/lib/communities'
 import {
   Calendar, Video, Youtube, Users, Send,
   Loader2, ArrowLeft, Phone, User, GraduationCap,
@@ -21,6 +21,7 @@ type EventData = {
   event_date: string
   google_meet: string
   youtube_live: string
+  banner_url?: string | null
   venue: string
   status: string
   registration_count?: number
@@ -61,6 +62,76 @@ const INITIAL_FORM: FormData = {
 function getCommunityHindi(value: string) {
   const match = COMMUNITIES.find(c => c.value === value)
   return match?.hindi || value.replace(/_/g, ' ')
+}
+
+function EventHeader({
+  organizer,
+  community,
+  logoUrl,
+  sticky = false,
+}: {
+  organizer: string
+  community: string
+  logoUrl: string | null
+  sticky?: boolean
+}) {
+  return (
+    <header
+      className={`bg-white/95 backdrop-blur-xl border-b border-orange-100 px-4 py-2.5 sm:py-3 ${
+        sticky ? 'sticky top-0 z-30' : ''
+      }`}
+    >
+      <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={organizer}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-amber-200 shadow-sm flex-shrink-0 bg-[#faf7f2]"
+            />
+          ) : (
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-[#7c2d12] to-[#c2410c] text-white flex items-center justify-center font-bold text-sm flex-shrink-0">
+              {organizer?.charAt(0) || 'स'}
+            </div>
+          )}
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold text-[#431407] truncate" style={{ fontFamily: 'Georgia,serif' }}>
+              {organizer}
+            </p>
+            <p className="text-[10px] sm:text-[11px] text-[#9a3412]/80 font-medium truncate">
+              {getCommunityHindi(community)} · परिचय सम्मेलन
+            </p>
+          </div>
+        </div>
+
+        <Link href="/"
+          className="text-xs text-stone-600 hover:text-[#9a3412] font-medium px-3 py-1.5 rounded-xl border border-stone-200/80 hover:border-orange-200 hover:bg-orange-50/70 transition-colors flex-shrink-0">
+          होम
+        </Link>
+      </div>
+    </header>
+  )
+}
+
+function EventPartnerFooter({ organizer }: { organizer?: string }) {
+  return (
+    <footer className="relative z-10 bg-[#1a0800] text-white py-10 px-4">
+      <div className="max-w-2xl mx-auto text-center">
+        <p className="text-orange-300/40 text-[10px] font-semibold tracking-[3px] uppercase mb-3">
+          Partnered With
+        </p>
+        <Logo variant="light" size="md" showTagline className="justify-center mb-4" />
+        {organizer && (
+          <p className="text-white/40 text-xs mb-1">
+            आयोजक: <strong className="text-orange-300/70">{organizer}</strong>
+          </p>
+        )}
+        <p className="text-white/20 text-[10px]">
+          © 2026 Wedly · Community Events Platform · wedly.co.in
+        </p>
+      </div>
+    </footer>
+  )
 }
 
 export default function EventPage() {
@@ -186,23 +257,25 @@ export default function EventPage() {
 
   if (!event) {
     return (
-      <div className="min-h-screen bg-[#fffaf6] flex flex-col items-center justify-center p-6">
-        <Logo size="lg" className="mb-8" />
-        <div className="text-center max-w-sm">
-          <div className="text-5xl mb-4">📅</div>
-          <h2 className="text-xl font-bold text-[#431407] mb-2" style={{ fontFamily: 'Georgia,serif' }}>
-            {loadError ? 'डेटा लोड करने में समस्या' : 'कोई कार्यक्रम निर्धारित नहीं'}
-          </h2>
-          <p className="text-stone-400 text-sm mb-6">
-            {loadError
-              ? loadError
-              : 'अभी कोई आगामी कार्यक्रम नहीं है। नए कार्यक्रम की जानकारी के लिए जुड़े रहें।'}
-          </p>
-          <Link href="/"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-orange-600 hover:text-orange-700">
-            <ArrowLeft className="w-4 h-4" /> Wedly होम पेज
-          </Link>
+      <div className="min-h-screen bg-[#fffaf6] flex flex-col">
+        <div className="flex-1 flex flex-col items-center justify-center p-6">
+          <div className="text-center max-w-sm">
+            <div className="text-5xl mb-4">📅</div>
+            <h2 className="text-xl font-bold text-[#431407] mb-2" style={{ fontFamily: 'Georgia,serif' }}>
+              {loadError ? 'डेटा लोड करने में समस्या' : 'कोई कार्यक्रम निर्धारित नहीं'}
+            </h2>
+            <p className="text-stone-400 text-sm mb-6">
+              {loadError
+                ? loadError
+                : 'अभी कोई आगामी कार्यक्रम नहीं है। नए कार्यक्रम की जानकारी के लिए जुड़े रहें।'}
+            </p>
+            <Link href="/"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-orange-600 hover:text-orange-700">
+              <ArrowLeft className="w-4 h-4" /> Wedly होम पेज
+            </Link>
+          </div>
         </div>
+        <EventPartnerFooter />
       </div>
     )
   }
@@ -211,21 +284,30 @@ export default function EventPage() {
   const days = daysUntil(event.event_date)
   const regCount = event.registration_count ?? 0
   const daysLabel = days > 0 ? `${days} दिन शेष` : days === 0 ? 'आज कार्यक्रम है' : 'संपन्न'
+  const eventLogo = event.banner_url || getCommunityLogo(event.community)
 
   if (submitted) {
     return (
       <div className="min-h-screen bg-[#fffaf6] flex flex-col">
-        <div className="bg-white border-b border-orange-100 px-4 py-3">
-          <div className="max-w-2xl mx-auto flex items-center justify-between">
-            <Logo size="md" />
-            <span className="text-xs text-stone-500 font-medium">Samaj Sammelan</span>
-          </div>
-        </div>
+        <EventHeader organizer={event.organizer} community={event.community} logoUrl={eventLogo} />
 
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="max-w-md w-full bg-white rounded-3xl border border-orange-100 shadow-lg p-7 text-center">
-            <div className="w-16 h-16 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-3xl mx-auto mb-5">
-              ✅
+            {eventLogo ? (
+              <div className="flex justify-center mb-4">
+                <div className="p-1 rounded-full bg-gradient-to-br from-amber-200/80 via-orange-100 to-amber-300/70 shadow-sm">
+                  <div className="w-20 h-20 rounded-full overflow-hidden bg-[#faf7f2] ring-2 ring-white">
+                    <img src={eventLogo} alt={event.organizer} className="w-full h-full object-cover" />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="w-16 h-16 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-3xl mx-auto mb-5">
+                ✅
+              </div>
+            )}
+            <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+              ✅ पंजीयन प्राप्त हुआ
             </div>
             <h2 className="text-2xl font-black text-[#431407] mb-2" style={{ fontFamily: 'Georgia,serif' }}>
               पंजीयन सफल रहा!
@@ -266,6 +348,8 @@ export default function EventPage() {
             </div>
           </div>
         </div>
+
+        <EventPartnerFooter organizer={event.organizer} />
       </div>
     )
   }
@@ -278,21 +362,7 @@ export default function EventPage() {
           style={{ background: 'radial-gradient(circle, #fed7aa 0%, transparent 70%)' }} />
       </div>
 
-      {/* Header */}
-      <header className="bg-white/95 backdrop-blur-xl border-b border-orange-100 sticky top-0 z-30 px-4 py-3">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <Logo size="md" />
-          <div className="flex items-center gap-2">
-            <Link href="/"
-              className="text-xs text-stone-500 hover:text-[#9a3412] font-medium px-2.5 py-1.5 rounded-lg hover:bg-orange-50 transition-colors">
-              होम
-            </Link>
-            <span className="text-[11px] text-[#7c2d12] font-semibold bg-orange-50 px-3 py-1.5 rounded-full border border-orange-200/70">
-              परिचय सम्मेलन
-            </span>
-          </div>
-        </div>
-      </header>
+      <EventHeader organizer={event.organizer} community={event.community} logoUrl={eventLogo} sticky />
 
       {/* Event Switcher (shown only when multiple active events exist) */}
       {events.length > 1 && (
@@ -328,9 +398,24 @@ export default function EventPage() {
           <div className="h-1.5 bg-gradient-to-r from-[#7c2d12] via-[#ea580c] to-[#f59e0b]" />
 
           <div className="p-6 sm:p-8 text-center">
+            {/* Community / Event Emblem Logo */}
+            {eventLogo && (
+              <div className="flex justify-center mb-5">
+                <div className="p-1.5 rounded-full bg-gradient-to-br from-amber-200/80 via-orange-100 to-amber-300/70 shadow-[0_10px_30px_rgba(124,45,18,0.12)]">
+                  <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full overflow-hidden bg-[#faf7f2] ring-2 ring-white">
+                    <img
+                      src={eventLogo}
+                      alt={event.organizer}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Organizer tag */}
             <div className="inline-flex items-center gap-2 bg-orange-50/90 border border-orange-200/80
-                            px-4 py-1.5 rounded-full mb-5">
+                            px-4 py-1.5 rounded-full mb-4">
               <span className="text-xs font-semibold text-[#7c2d12]">
                 {event.organizer} द्वारा · सादर आमंत्रण
               </span>
@@ -640,21 +725,7 @@ export default function EventPage() {
         </form>
       </section>
 
-      {/* Organizer footer */}
-      <footer className="relative z-10 bg-[#1a0800] text-white py-10 px-4">
-        <div className="max-w-2xl mx-auto text-center">
-          <p className="text-orange-300/40 text-[10px] font-semibold tracking-[3px] uppercase mb-3">
-            Powered By
-          </p>
-          <Logo variant="light" size="md" showTagline className="justify-center mb-4" />
-          <p className="text-white/40 text-xs mb-1">
-            आयोजक: <strong className="text-orange-300/70">{event.organizer}</strong>
-          </p>
-          <p className="text-white/20 text-[10px]">
-            © 2026 Wedly · Community Events Platform · wedly.co.in
-          </p>
-        </div>
-      </footer>
+      <EventPartnerFooter organizer={event.organizer} />
     </div>
   )
 }

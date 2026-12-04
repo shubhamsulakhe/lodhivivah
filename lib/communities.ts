@@ -12,6 +12,15 @@ export const COMMUNITIES = [
     { value: 'other', label: 'Other Community', hindi: 'अन्य समाज', active: true, priority: 11 },
 ] as const
 
+export const COMMUNITY_LOGOS: Record<string, string> = {
+    lodhi_kshatriya: '/images/events/lodhi-sammelan-logo.jpg',
+}
+
 export function getCommunityLabel(value: string) {
     return COMMUNITIES.find(c => c.value === value)?.label || value?.replace(/_/g, ' ')
+}
+
+export function getCommunityLogo(value?: string | null) {
+    if (!value) return null
+    return COMMUNITY_LOGOS[value] || null
 }

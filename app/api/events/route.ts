@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
 
       const { data: events, error } = await supabaseAdmin
         .from('events')
-        .select('id, slug, title, title_hindi, description, organizer, community, event_date, venue, google_meet, youtube_live, status')
+        .select('id, slug, title, title_hindi, description, organizer, community, event_date, venue, google_meet, youtube_live, banner_url, status')
         .order('event_date', { ascending: false })
 
       if (error) {
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
 
     const { data: events, error } = await supabaseAdmin
       .from('events')
-      .select('id, slug, title, title_hindi, description, organizer, community, event_date, google_meet, youtube_live, venue, status')
+      .select('id, slug, title, title_hindi, description, organizer, community, event_date, google_meet, youtube_live, banner_url, venue, status')
       .eq('status', 'active')
       .order('event_date', { ascending: true })
 
