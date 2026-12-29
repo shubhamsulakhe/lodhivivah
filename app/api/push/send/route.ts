@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import * as webpush from 'web-push'
-import { getSupabaseAdmin, verifyUser } from '@/lib/supabase/admin'
+import { getSupabaseAdmin, readRuntimeEnv, verifyUser } from '@/lib/supabase/admin'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,9 +11,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-    const privateKey = process.env.VAPID_PRIVATE_KEY
-    const subject = process.env.VAPID_SUBJECT || 'mailto:support@wedly.co.in'
+    const publicKey = readRuntimeEnv(
+      'NEXT_PUBLIC_VAPID_PUBLIC_KEY',
+      'VAPID_PUBLIC_KEY',
+      'NEXT_PUBLIC_VAPID_KEY'
+    )
+    const privateKey = readRuntimeEnv('VAPID_PRIVATE_KEY')
+    const subject = readRuntimeEnv('VAPID_SUBJECT') || 'mailto:support@wedly.co.in'
 
     if (!publicKey || !privateKey) {
       return NextResponse.json({ sent: 0, skipped: true })

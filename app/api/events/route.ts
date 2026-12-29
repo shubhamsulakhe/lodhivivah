@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { unstable_noStore as noStore } from 'next/cache'
-import { getSupabaseAdmin, verifyAdmin, verifyUser } from '@/lib/supabase/admin'
+import { extractBearerToken, getSupabaseAdmin, getSupabasePublic, verifyAdmin, verifyUser } from '@/lib/supabase/admin'
+import { createClient as createServerClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,14 +63,41 @@ export async function GET(req: NextRequest) {
       // If user is logged in (non-admin), show only events for their own community
       const user = await verifyUser(req)
       if (user && user.id !== process.env.NEXT_PUBLIC_ADMIN_USER_ID) {
-        const { data: prof } = await supabaseAdmin
+        let userCommunity: string | null = null
+        const { data: adminProf } = await supabaseAdmin
           .from('profiles')
           .select('community')
           .eq('user_id', user.id)
           .maybeSingle()
 
-        if (prof?.community) {
-          query = query.in('community', [prof.community, 'all'])
+        if (adminProf?.community) {
+          userCommunity = adminProf.community
+        } else {
+          const token = extractBearerToken(req)
+          if (token) {
+            const { data: tokenProf } = await getSupabasePublic(token)
+              .from('profiles')
+              .select('community')
+              .eq('user_id', user.id)
+              .maybeSingle()
+            userCommunity = tokenProf?.community || null
+          } else {
+            try {
+              const serverClient = await createServerClient()
+              const { data: cookieProf } = await serverClient
+                .from('profiles')
+                .select('community')
+                .eq('user_id', user.id)
+                .maybeSingle()
+              userCommunity = cookieProf?.community || null
+            } catch {
+              // Ignore cookie read error
+            }
+          }
+        }
+
+        if (userCommunity) {
+          query = query.in('community', [userCommunity, 'all'])
         }
       }
     }

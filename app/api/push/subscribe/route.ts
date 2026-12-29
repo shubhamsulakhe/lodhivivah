@@ -1,11 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getSupabaseAdmin, verifyUser } from '@/lib/supabase/admin'
+import {
+  extractBearerToken,
+  getSupabaseAdmin,
+  getSupabasePublic,
+  readRuntimeEnv,
+  verifyUser,
+} from '@/lib/supabase/admin'
+import { createClient as createServerClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || null
-  return NextResponse.json({ publicKey })
+  const publicKey = readRuntimeEnv(
+    'NEXT_PUBLIC_VAPID_PUBLIC_KEY',
+    'VAPID_PUBLIC_KEY',
+    'NEXT_PUBLIC_VAPID_KEY'
+  )
+
+  const body = publicKey
+    ? { publicKey }
+    : {
+        publicKey: null,
+        missingEnvHint: Object.keys(process['env']).filter((k) => /VAPID|PUSH/i.test(k)),
+      }
+
+  return NextResponse.json(body, {
+    headers: { 'Cache-Control': 'no-store, max-age=0' },
+  })
 }
 
 export async function POST(req: NextRequest) {
@@ -26,18 +47,44 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = getSupabaseAdmin()
-    const { data: profile } = await admin
+    const token = extractBearerToken(req)
+    let profileId: string | null = null
+
+    const { data: adminProf } = await admin
       .from('profiles')
       .select('id')
       .eq('user_id', user.id)
       .maybeSingle()
+
+    if (adminProf?.id) {
+      profileId = adminProf.id
+    } else if (token) {
+      const { data: tokenProf } = await getSupabasePublic(token)
+        .from('profiles')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      profileId = tokenProf?.id || null
+    } else {
+      try {
+        const serverClient = await createServerClient()
+        const { data: cookieProf } = await serverClient
+          .from('profiles')
+          .select('id')
+          .eq('user_id', user.id)
+          .maybeSingle()
+        profileId = cookieProf?.id || null
+      } catch {
+        // Ignore cookie client failure
+      }
+    }
 
     const { error } = await admin
       .from('push_subscriptions')
       .upsert(
         {
           user_id: user.id,
-          profile_id: profile?.id || null,
+          profile_id: profileId,
           endpoint,
           p256dh,
           auth,

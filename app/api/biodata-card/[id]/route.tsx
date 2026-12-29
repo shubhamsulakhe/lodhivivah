@@ -1,10 +1,14 @@
 import { ImageResponse } from 'next/og'
 import { NextRequest } from 'next/server'
-import { getSupabaseAdmin } from '@/lib/supabase/admin'
+import { getSupabaseAdmin, getSupabasePublic } from '@/lib/supabase/admin'
+import { createClient as createServerClient } from '@/lib/supabase/server'
 import { getCommunityLabel } from '@/lib/communities'
 import { getAge, cmToFeet } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
+
+const PROFILE_SELECT =
+  'id, name, gender, date_of_birth, height_cm, community, gotra, education, occupation, city, state, father_name, family_type, photo_url, status'
 
 function sanitizeAscii(val?: string | null, fallback = 'Not specified') {
   if (!val) return fallback
@@ -13,21 +17,86 @@ function sanitizeAscii(val?: string | null, fallback = 'Not specified') {
   return cleaned || fallback
 }
 
+async function fetchProfileForCard(profileId: string) {
+  // 1. Try logged-in cookie client first so users can download their own pending/incomplete card
+  try {
+    const serverClient = await createServerClient()
+    const { data } = await serverClient
+      .from('profiles')
+      .select(PROFILE_SELECT)
+      .eq('id', profileId)
+      .maybeSingle()
+    if (data) return data
+  } catch {
+    // Ignore cookie client failure
+  }
+
+  // 2. Public anon client (respects RLS; works even if service_role lacks GRANT on profiles)
+  try {
+    const { data } = await getSupabasePublic()
+      .from('profiles')
+      .select(PROFILE_SELECT)
+      .eq('id', profileId)
+      .maybeSingle()
+    if (data) return data
+  } catch {
+    // Fallback to admin client
+  }
+
+  // 3. Service role client fallback
+  try {
+    const { data } = await getSupabaseAdmin()
+      .from('profiles')
+      .select(PROFILE_SELECT)
+      .eq('id', profileId)
+      .maybeSingle()
+    if (data) return data
+  } catch {
+    // Exhausted all clients
+  }
+
+  return null
+}
+
+/**
+ * Fetches an avatar image and validates PNG/JPEG/GIF magic bytes so WebP or dead URLs
+ * never crash Satori ImageResponse generation.
+ */
+async function fetchSafeAvatarDataUri(photoUrl?: string | null): Promise<string | null> {
+  if (!photoUrl || !photoUrl.startsWith('http')) return null
+  try {
+    const res = await fetch(photoUrl, { signal: AbortSignal.timeout(3500) })
+    if (!res.ok) return null
+    const buf = Buffer.from(await res.arrayBuffer())
+    if (buf.length < 16 || buf.length > 4 * 1024 * 1024) return null
+
+    let mime: string | null = null
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      mime = 'image/png'
+    } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+      mime = 'image/jpeg'
+    } else if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) {
+      mime = 'image/gif'
+    }
+    if (!mime) return null
+
+    return `data:${mime};base64,${buf.toString('base64')}`
+  } catch {
+    return null
+  }
+}
+
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const admin = getSupabaseAdmin()
-    const { data: profile, error } = await admin
-      .from('profiles')
-      .select('id, name, gender, date_of_birth, height_cm, community, gotra, education, occupation, city, state, father_name, family_type, photo_url, status')
-      .eq('id', params.id)
-      .maybeSingle()
-
-    if (error || !profile) {
+    const profile = await fetchProfileForCard(params.id)
+    if (!profile) {
       return new Response('Profile not found', { status: 404 })
     }
+
+    const avatarDataUri = await fetchSafeAvatarDataUri(profile.photo_url)
 
     const name = sanitizeAscii(profile.name, 'Wedly Member')
     const samaj = sanitizeAscii(getCommunityLabel(profile.community || ''), 'Community Member')
@@ -41,6 +110,8 @@ export async function GET(
     const father = sanitizeAscii(profile.father_name, 'Verified Family')
     const roleLabel = profile.gender === 'female' ? 'BRIDE PROFILE' : 'GROOM PROFILE'
     const initial = name.charAt(0).toUpperCase()
+    const fileSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'profile'
+    const inlinePreview = req.nextUrl.searchParams.get('inline') === '1'
 
     const rows = [
       { label: 'Education', value: education },
@@ -80,7 +151,7 @@ export async function GET(
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                background: 'linear-gradient(135deg, #5c1d0c 0%, #9a3412 55%, #ea580c 100%)',
+                backgroundImage: 'linear-gradient(135deg, #5c1d0c 0%, #9a3412 55%, #ea580c 100%)',
                 padding: '36px 40px',
                 color: '#ffffff',
               }}
@@ -104,9 +175,9 @@ export async function GET(
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 28 }}>
-                {profile.photo_url ? (
+                {avatarDataUri ? (
                   <img
-                    src={profile.photo_url}
+                    src={avatarDataUri}
                     width={144}
                     height={144}
                     style={{
@@ -202,6 +273,10 @@ export async function GET(
       {
         width: 900,
         height: 1120,
+        headers: {
+          'Content-Disposition': `${inlinePreview ? 'inline' : 'attachment'}; filename="wedly-biodata-${fileSlug}.png"`,
+          'Cache-Control': 'no-store, max-age=0',
+        },
       }
     )
   } catch {

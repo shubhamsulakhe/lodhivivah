@@ -40,15 +40,21 @@ export async function hasActivePushSubscription(): Promise<boolean> {
   }
 }
 
+function cleanVapidKey(raw?: string | null): string | null {
+  if (!raw) return null
+  const cleaned = raw.trim().replace(/^["']|["']$/g, '')
+  return cleaned || null
+}
+
 async function resolveVapidPublicKey(): Promise<string | null> {
-  if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) {
-    return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-  }
+  const embedded = cleanVapidKey(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY)
+  if (embedded) return embedded
+
   try {
     const res = await fetch('/api/push/subscribe', { cache: 'no-store' })
     if (res.ok) {
       const data = await res.json()
-      return data?.publicKey || null
+      return cleanVapidKey(data?.publicKey)
     }
   } catch {
     // Ignore network error
