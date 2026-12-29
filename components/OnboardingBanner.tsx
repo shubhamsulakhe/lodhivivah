@@ -3,7 +3,8 @@
 
 'use client'
 import Link from 'next/link'
-import { ArrowRight, Camera, MapPin, User, Briefcase, Check } from 'lucide-react'
+import { ArrowRight, Camera, MapPin, User, Briefcase } from 'lucide-react'
+import { useLang } from './LanguageProvider'
 
 interface OnboardingBannerProps {
   profile: any
@@ -18,6 +19,7 @@ const MISSING_STEPS = [
 ]
 
 export default function OnboardingBanner({ profile, completeness }: OnboardingBannerProps) {
+  const { t } = useLang()
   if (completeness >= 80) return null
 
   const missing = MISSING_STEPS.filter(s => !profile[s.key] || (s.key === 'about_me' && profile[s.key]?.length < 50))
@@ -31,12 +33,14 @@ export default function OnboardingBanner({ profile, completeness }: OnboardingBa
       <div className="relative z-10">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <p className="text-white font-bold text-sm">Complete your profile</p>
-            <p className="text-orange-200/70 text-xs">प्रोफाइल पूरी करें — get {missing.length * 8}% more visibility</p>
+            <p className="text-white font-bold text-sm">{t('Complete your profile', 'अपनी प्रोफ़ाइल पूरी करें')}</p>
+            <p className="text-orange-200/80 text-xs">
+              {t(`Get ${missing.length * 8}% more visibility`, `${missing.length * 8}% अधिक लोगों तक पहुँचें`)}
+            </p>
           </div>
           <div className="text-right">
             <div className="text-2xl font-black text-white">{completeness}%</div>
-            <div className="text-[10px] text-orange-200/60">Complete</div>
+            <div className="text-[10px] text-orange-200/60">{t('Complete', 'पूर्ण')}</div>
           </div>
         </div>
 
@@ -52,7 +56,7 @@ export default function OnboardingBanner({ profile, completeness }: OnboardingBa
                          border border-white/20 rounded-xl px-3 py-2.5 transition-all group">
               <step.icon className="w-3.5 h-3.5 text-orange-200 flex-shrink-0"/>
               <div className="flex-1 min-w-0">
-                <div className="text-white text-xs font-medium truncate">{step.label}</div>
+                <div className="text-white text-xs font-medium truncate">{t(step.label, step.hindi)}</div>
                 <div className="text-orange-200/60 text-[9px]">+{step.points}%</div>
               </div>
               <ArrowRight className="w-3 h-3 text-white/50 group-hover:text-white transition-colors flex-shrink-0"/>

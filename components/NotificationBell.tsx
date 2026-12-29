@@ -1,8 +1,11 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { Bell, Heart, MessageCircle, CheckCircle, X, User } from 'lucide-react'
+import { Bell, Heart, MessageCircle, CheckCircle, X, User, BellRing } from 'lucide-react'
 import Link from 'next/link'
+import { useLang } from './LanguageProvider'
+import { isPushSupported, hasActivePushSubscription, subscribeToPush } from '@/lib/pushClient'
+import toast from 'react-hot-toast'
 
 interface Notification {
   id: string
@@ -16,9 +19,13 @@ interface Notification {
 }
 
 export default function NotificationBell() {
+  const { t } = useLang()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [open, setOpen]                   = useState(false)
   const [profileId, setProfileId]         = useState<string | null>(null)
+  const [pushSupported, setPushSupported] = useState(false)
+  const [pushEnabled, setPushEnabled]     = useState(false)
+  const [enablingPush, setEnablingPush]   = useState(false)
   const ref     = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
 
@@ -26,6 +33,10 @@ export default function NotificationBell() {
     if (mounted.current) return
     mounted.current = true
     loadProfile()
+    if (isPushSupported()) {
+      setPushSupported(true)
+      hasActivePushSubscription().then(setPushEnabled)
+    }
   }, [])
 
   useEffect(() => {
@@ -39,12 +50,10 @@ export default function NotificationBell() {
   }, [])
 
   async function loadProfile() {
-    // Use getSession() instead of getUser() to avoid auth lock conflicts
     const { data: { session } } = await supabase.auth.getSession()
     if (!session?.user) return
 
     const user = session.user
-
     const { data: profile } = await supabase
       .from('profiles').select('id').eq('user_id', user.id).maybeSingle()
     if (!profile) return
@@ -79,6 +88,20 @@ export default function NotificationBell() {
     setNotifications(data || [])
   }
 
+  async function enablePhoneAlerts() {
+    setEnablingPush(true)
+    const res = await subscribeToPush()
+    setEnablingPush(false)
+    if (res.ok) {
+      setPushEnabled(true)
+      toast.success(t('Phone alerts enabled! 🔔', 'फोन अलर्ट चालू हो गए! 🔔'))
+    } else if (res.reason === 'denied') {
+      toast.error(t('Notifications blocked in browser settings', 'ब्राउज़र सेटिंग से नोटिफिकेशन अनुमति दें'))
+    } else {
+      toast.error(t('Could not enable alerts on this device', 'इस डिवाइस पर अलर्ट चालू नहीं हो सके'))
+    }
+  }
+
   async function markAllRead() {
     if (!profileId) return
     await supabase
@@ -96,10 +119,10 @@ export default function NotificationBell() {
 
   function formatTime(ts: string) {
     const diff = Date.now() - new Date(ts).getTime()
-    if (diff < 60000)    return 'Just now'
-    if (diff < 3600000)  return `${Math.floor(diff/60000)}m ago`
-    if (diff < 86400000) return `${Math.floor(diff/3600000)}h ago`
-    return `${Math.floor(diff/86400000)}d ago`
+    if (diff < 60000)    return t('Just now', 'अभी')
+    if (diff < 3600000)  return `${Math.floor(diff/60000)}m`
+    if (diff < 86400000) return `${Math.floor(diff/3600000)}h`
+    return `${Math.floor(diff/86400000)}d`
   }
 
   function getIcon(type: string) {
@@ -131,6 +154,7 @@ export default function NotificationBell() {
       {/* Bell button */}
       <button
         onClick={() => setOpen(p => !p)}
+        aria-label="Notifications"
         className="relative w-9 h-9 rounded-full flex items-center justify-center
                    hover:bg-stone-100 transition-colors text-stone-600">
         <Bell className="w-5 h-5"/>
@@ -145,21 +169,19 @@ export default function NotificationBell() {
       {/* Dropdown */}
       {open && (
         <>
-          {/* Mobile backdrop */}
           <div className="fixed inset-0 z-40 sm:hidden bg-black/20"
             onClick={() => setOpen(false)}/>
 
-          {/* Panel */}
           <div className="fixed left-3 right-3 top-16 z-50
                           sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-80
                           bg-white border border-stone-200 rounded-2xl shadow-xl overflow-hidden"
-            style={{ maxHeight:'70vh' }}>
+            style={{ maxHeight:'72vh' }}>
 
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3
                             border-b border-stone-100 bg-white sticky top-0 z-10">
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-stone-900 text-sm">Notifications</h3>
+                <h3 className="font-bold text-stone-900 text-sm">{t('Notifications', 'सूचनाएं')}</h3>
                 {unread > 0 && (
                   <span className="bg-orange-100 text-orange-600 text-xs font-bold
                                    px-2 py-0.5 rounded-full">{unread}</span>
@@ -169,7 +191,7 @@ export default function NotificationBell() {
                 {unread > 0 && (
                   <button onClick={markAllRead}
                     className="text-xs text-orange-500 hover:text-orange-600 font-medium">
-                    Mark all read
+                    {t('Mark all read', 'सभी पढ़ें')}
                   </button>
                 )}
                 <button onClick={() => setOpen(false)}
@@ -180,13 +202,31 @@ export default function NotificationBell() {
               </div>
             </div>
 
+            {/* Phone Push Alert Opt-in */}
+            {pushSupported && !pushEnabled && (
+              <div className="px-4 py-2.5 bg-orange-50 border-b border-orange-100 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BellRing className="w-4 h-4 text-[#c2410c] flex-shrink-0" />
+                  <p className="text-[11px] font-medium text-[#7c2d12] truncate">
+                    {t('Get alerts on phone screen', 'फोन स्क्रीन पर अलर्ट पाएं')}
+                  </p>
+                </div>
+                <button
+                  onClick={enablePhoneAlerts}
+                  disabled={enablingPush}
+                  className="text-[11px] font-bold bg-[#c2410c] hover:bg-[#9a3412] text-white px-2.5 py-1 rounded-lg flex-shrink-0 disabled:opacity-60"
+                >
+                  {enablingPush ? '…' : t('Turn On', 'चालू करें')}
+                </button>
+              </div>
+            )}
+
             {/* List */}
-            <div className="overflow-y-auto" style={{ maxHeight:'calc(70vh - 52px)' }}>
+            <div className="overflow-y-auto" style={{ maxHeight:'calc(72vh - 96px)' }}>
               {notifications.length === 0 ? (
                 <div className="text-center py-10">
                   <Bell className="w-8 h-8 text-stone-200 mx-auto mb-2"/>
-                  <p className="text-stone-400 text-sm">No notifications yet</p>
-                  <p className="text-stone-300 text-xs mt-1">अभी कोई notification नहीं</p>
+                  <p className="text-stone-400 text-sm">{t('No notifications yet', 'अभी कोई सूचना नहीं')}</p>
                 </div>
               ) : (
                 notifications.map(n => (

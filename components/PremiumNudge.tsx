@@ -136,9 +136,9 @@ export function UpgradeBar({ plan = 'silver', message }: { plan?: string; messag
   const [dismissed, setDismissed] = useState(false)
   if (dismissed) return null
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 p-4 bg-gradient-to-t from-[#fffaf6] to-transparent pointer-events-none">
+    <div className="fixed bottom-[4.5rem] md:bottom-0 left-0 right-0 z-30 p-3 sm:p-4 bg-gradient-to-t from-[#fffaf6] to-transparent pointer-events-none">
       <div className="max-w-xl mx-auto pointer-events-auto">
-        <div className="bg-[#7c2d12] rounded-2xl p-4 flex items-center gap-3 shadow-xl">
+        <div className="bg-[#7c2d12] rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 shadow-xl">
           <Crown className="w-5 h-5 text-yellow-400 fill-yellow-400 flex-shrink-0"/>
           <p className="flex-1 text-white text-sm font-medium">{message}</p>
           <Link href="/premium"

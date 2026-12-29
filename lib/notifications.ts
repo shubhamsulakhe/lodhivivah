@@ -1,9 +1,9 @@
 // lib/notifications.ts
-// Central notification system — call these from anywhere
+// Central notification system — in-app bell + lock-screen Web Push
 
 import { supabase } from '@/lib/supabase/client'
 
-type NotifType =
+export type NotifType =
   | 'interest_received'
   | 'interest_accepted'
   | 'new_message'
@@ -13,6 +13,29 @@ type NotifType =
   | 'profile_viewed'
   | 'profile_created'
   | 'complete_profile'
+
+async function dispatchWebPush(
+  targetProfileId: string,
+  title: string,
+  body: string,
+  link: string,
+  tag: string
+) {
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.access_token) return
+    await fetch('/api/push/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ targetProfileId, title, body, link, tag }),
+    })
+  } catch {
+    // Non-blocking: in-app notification already succeeded
+  }
+}
 
 export async function notify(
   userId: string,
@@ -25,6 +48,7 @@ export async function notify(
     await supabase.from('notifications').insert({
       user_id: userId, type, title, body, link, read: false
     })
+    void dispatchWebPush(userId, title, body, link, type)
   } catch(e) {
     console.error('Notification failed:', e)
   }

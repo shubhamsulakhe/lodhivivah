@@ -22,29 +22,37 @@ export function getSupabaseAdmin() {
 }
 
 /**
- * Verifies that the incoming request belongs to the configured admin user,
- * checking either the Bearer access token or the SSR auth cookies.
+ * Verifies any authenticated Supabase user from Bearer token or SSR auth cookies.
  */
-export async function verifyAdmin(req: NextRequest): Promise<User | null> {
-  const adminId = process.env.NEXT_PUBLIC_ADMIN_USER_ID
-  if (!adminId) return null
-
+export async function verifyUser(req: NextRequest): Promise<User | null> {
   const authHeader = req.headers.get('authorization')
   if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim()
     if (token) {
       const { data: { user } } = await getSupabaseAdmin().auth.getUser(token)
-      if (user && user.id === adminId) return user
+      if (user) return user
     }
   }
 
   try {
     const serverClient = await createServerClient()
     const { data: { user } } = await serverClient.auth.getUser()
-    if (user && user.id === adminId) return user
+    if (user) return user
   } catch {
-    // Ignore cookie read errors and fall through to unauthorized
+    // Ignore cookie read errors
   }
 
+  return null
+}
+
+/**
+ * Verifies that the incoming request belongs to the configured admin user.
+ */
+export async function verifyAdmin(req: NextRequest): Promise<User | null> {
+  const adminId = process.env.NEXT_PUBLIC_ADMIN_USER_ID
+  if (!adminId) return null
+
+  const user = await verifyUser(req)
+  if (user && user.id === adminId) return user
   return null
 }

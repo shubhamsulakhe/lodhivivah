@@ -1,21 +1,59 @@
 {
-  "name": "Wedly — लोधी समाज विवाह",
+  "id": "/",
+  "name": "Wedly — Community Matrimony",
   "short_name": "Wedly",
-  "description": "Lodhi Samaj Matrimony Platform",
-  "start_url": "/",
+  "description": "India's trusted community matrimony app. Verified profiles, live chat, voice calls & samaj events.",
+  "start_url": "/dashboard",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#7c2d12",
+  "orientation": "portrait",
+  "background_color": "#fffaf6",
   "theme_color": "#ea580c",
+  "categories": ["social", "lifestyle"],
   "icons": [
     {
       "src": "/android-chrome-192x192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/android-chrome-512x512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Find Matches",
+      "short_name": "Matches",
+      "url": "/profiles",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Messages",
+      "short_name": "Chat",
+      "url": "/chat",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Samaj Events",
+      "short_name": "Events",
+      "url": "/events",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192" }]
     }
   ]
 }
