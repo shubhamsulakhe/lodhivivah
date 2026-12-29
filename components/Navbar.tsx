@@ -169,7 +169,7 @@ export default function Navbar() {
                              hover:text-stone-800 px-3 py-2 transition-colors">
                   {t('Login', 'लॉगिन')}
                 </Link>
-                <Link href="/register"
+                <Link href="/onboard"
                   className="bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs sm:text-sm font-semibold
                              px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl transition-all hover:-translate-y-0.5
                              shadow-sm shadow-orange-200">
@@ -211,7 +211,7 @@ export default function Navbar() {
                 className="px-4 py-3 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-50">
                 {t('Login', 'लॉगिन')}
               </Link>
-              <Link href="/register" onClick={() => setMobile(false)}
+              <Link href="/onboard" onClick={() => setMobile(false)}
                 className="flex items-center justify-center gap-2 bg-[#c2410c] text-white
                            text-sm font-bold px-4 py-3 rounded-xl mt-1">
                 {t('Register Free →', 'मुफ्त रजिस्टर करें →')}

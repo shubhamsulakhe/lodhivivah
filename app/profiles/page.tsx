@@ -399,25 +399,25 @@ export default function ProfilesPage() {
                       {!isBlurred && (
                         <div className="absolute top-2 right-2 flex items-center gap-1">
                           {p.plan === 'gold' && (
-                            <div className="bg-yellow-400 rounded-lg px-2 py-0.5 flex items-center gap-1 shadow-sm">
-                              <Crown className="w-3 h-3 text-yellow-900" />
-                              <span className="text-[10px] font-bold text-yellow-900">Gold</span>
+                            <div className="bg-yellow-400 rounded-lg px-1.5 py-0.5 flex items-center gap-0.5 shadow-sm">
+                              <Crown className="w-2.5 h-2.5 text-yellow-900" />
+                              <span className="text-[9px] font-bold text-yellow-900">Gold</span>
                             </div>
                           )}
                           {p._insight && (
-                            <div className="bg-white/95 backdrop-blur-sm text-[#7c2d12] rounded-lg px-1.5 py-0.5 text-[10px] font-bold shadow-sm">
+                            <div className="bg-white/95 backdrop-blur-sm text-[#7c2d12] rounded-lg px-1.5 py-0.5 text-[9px] font-bold shadow-sm">
                               {p._insight.score}%
                             </div>
                           )}
                         </div>
                       )}
 
-                      <div className="absolute top-2 left-2 w-6 h-6 bg-emerald-500 rounded-full flex items-center justify-center shadow-sm">
-                        <Check className="w-3.5 h-3.5 text-white" />
+                      <div className="absolute top-2 left-2 w-5 h-5 bg-emerald-500 rounded-full flex items-center justify-center shadow-sm">
+                        <Check className="w-3 h-3 text-white" />
                       </div>
 
                       {!isBlurred && p._insight?.gotraSafe === true && (
-                        <div className="absolute bottom-2 left-2 bg-emerald-600/90 text-white text-[9px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <div className="absolute bottom-2 left-2 bg-emerald-600/95 text-white text-[9px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
                           <ShieldCheck className="w-2.5 h-2.5" /> {t('Gotra Safe', 'गोत्र सुरक्षित')}
                         </div>
                       )}

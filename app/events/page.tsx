@@ -117,7 +117,7 @@ function EventHeader({
 
 function EventPartnerFooter({ organizer }: { organizer?: string }) {
   return (
-    <footer className="relative z-10 bg-[#1a0800] text-white py-10 px-4">
+    <footer className="relative z-10 bg-[#1a0800] text-white pt-10 pb-24 md:pb-10 px-4">
       <div className="max-w-2xl mx-auto text-center">
         <p className="text-orange-300/40 text-[10px] font-semibold tracking-[3px] uppercase mb-3">
           Partnered With

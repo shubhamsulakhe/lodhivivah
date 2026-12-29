@@ -45,9 +45,27 @@ export default function NotificationBell() {
         setOpen(false)
       }
     }
+    const handleSync = (e: Event) => {
+      const chatId = (e as CustomEvent<{ chatId?: string }>).detail?.chatId
+      if (chatId) {
+        setNotifications(prev =>
+          prev.map(n =>
+            n.type === 'new_message' && n.link === `/chat/${chatId}`
+              ? { ...n, read: true }
+              : n
+          )
+        )
+      } else if (profileId) {
+        loadNotifications(profileId)
+      }
+    }
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [])
+    window.addEventListener('wedly:unread-sync', handleSync)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      window.removeEventListener('wedly:unread-sync', handleSync)
+    }
+  }, [profileId])
 
   async function loadProfile() {
     const { data: { session } } = await supabase.auth.getSession()

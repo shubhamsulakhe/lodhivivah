@@ -1,12 +1,12 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { Home, Heart, MessageCircle, CalendarHeart, UserCircle2 } from 'lucide-react'
 import { useLang } from './LanguageProvider'
 
-const HIDDEN_PREFIXES = ['/login', '/onboard', '/events', '/admin', '/register']
+const HIDDEN_PREFIXES = ['/login', '/onboard', '/admin', '/register']
 
 export default function MobileBottomNav() {
   const pathname = usePathname()
@@ -15,65 +15,92 @@ export default function MobileBottomNav() {
   const [pendingCount, setPendingCount] = useState(0)
   const [unreadChats, setUnreadChats] = useState(0)
 
+  const loadBadges = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.user) {
+      setLoggedIn(false)
+      setPendingCount(0)
+      setUnreadChats(0)
+      return
+    }
+    setLoggedIn(true)
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('user_id', session.user.id)
+      .maybeSingle()
+    if (!profile) return
+
+    const { data: myChats } = await supabase
+      .from('chats')
+      .select('id')
+      .or(`user1_id.eq.${profile.id},user2_id.eq.${profile.id}`)
+
+    const myChatIds = (myChats || []).map((c) => c.id)
+
+    const [{ count: interestCount }, msgRes] = await Promise.all([
+      supabase
+        .from('interests')
+        .select('id', { count: 'exact', head: true })
+        .eq('receiver_id', profile.id)
+        .eq('status', 'pending'),
+      myChatIds.length > 0
+        ? supabase
+            .from('messages')
+            .select('id', { count: 'exact', head: true })
+            .in('chat_id', myChatIds)
+            .eq('read', false)
+            .neq('sender_id', profile.id)
+        : Promise.resolve({ count: 0 }),
+    ])
+
+    setPendingCount(interestCount || 0)
+    setUnreadChats(msgRes.count || 0)
+  }, [])
+
   useEffect(() => {
-    let mounted = true
+    loadBadges()
+  }, [pathname, loadBadges])
 
-    async function loadBadges() {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!mounted) return
-      if (!session?.user) {
-        setLoggedIn(false)
-        return
+  useEffect(() => {
+    const handleUnreadSync = (e: Event) => {
+      const detail = (e as CustomEvent<{ totalUnread?: number }>).detail
+      if (typeof detail?.totalUnread === 'number') {
+        setUnreadChats(detail.totalUnread)
+      } else {
+        loadBadges()
       }
-      setLoggedIn(true)
-
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('user_id', session.user.id)
-        .maybeSingle()
-      if (!profile || !mounted) return
-
-      const { data: myChats } = await supabase
-        .from('chats')
-        .select('id')
-        .or(`user1_id.eq.${profile.id},user2_id.eq.${profile.id}`)
-
-      const myChatIds = (myChats || []).map((c) => c.id)
-
-      const [{ count: interestCount }, msgRes] = await Promise.all([
-        supabase
-          .from('interests')
-          .select('id', { count: 'exact', head: true })
-          .eq('receiver_id', profile.id)
-          .eq('status', 'pending'),
-        myChatIds.length > 0
-          ? supabase
-              .from('messages')
-              .select('id', { count: 'exact', head: true })
-              .in('chat_id', myChatIds)
-              .eq('read', false)
-              .neq('sender_id', profile.id)
-          : Promise.resolve({ count: 0 }),
-      ])
-
-      if (!mounted) return
-      setPendingCount(interestCount || 0)
-      setUnreadChats(msgRes.count || 0)
+    }
+    const handleFocus = () => {
+      loadBadges()
     }
 
-    loadBadges()
+    window.addEventListener('wedly:unread-sync', handleUnreadSync)
+    window.addEventListener('focus', handleFocus)
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setLoggedIn(Boolean(session?.user))
       if (session?.user) loadBadges()
     })
 
+    const msgChannel = supabase
+      .channel('mobile-nav-unread-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
+        loadBadges()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'interests' }, () => {
+        loadBadges()
+      })
+      .subscribe()
+
     return () => {
-      mounted = false
+      window.removeEventListener('wedly:unread-sync', handleUnreadSync)
+      window.removeEventListener('focus', handleFocus)
       subscription.unsubscribe()
+      supabase.removeChannel(msgChannel)
     }
-  }, [pathname])
+  }, [loadBadges])
 
   // Hide inside individual chat thread so message input bar stays unobstructed
   const isChatThread = Boolean(pathname?.startsWith('/chat/') && pathname !== '/chat')

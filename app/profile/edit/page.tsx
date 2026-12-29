@@ -56,7 +56,7 @@ export default function ProfileEditPage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/login'); return }
     const { data: prof } = await supabase.from('profiles').select('*').eq('user_id', user.id).maybeSingle()
-    if (!prof) { router.push('/register'); return }
+    if (!prof) { router.push('/onboard'); return }
     setProfile(prof)
     setForm({ ...prof })
 

@@ -5,12 +5,13 @@ import { supabase } from '@/lib/supabase/client'
 import { Notifications } from '@/lib/notifications'
 import Link from 'next/link'
 import {
-    ArrowLeft, Phone, MoreVertical, Send, Paperclip,
+    ArrowLeft, Phone, MoreVertical, Send,
     Smile, CheckCheck, Check, Crown,
     UserX, HeartOff, X
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import { useLang } from '@/components/LanguageProvider'
+import { useOnlineUsers } from '@/components/PresenceProvider'
 import toast from 'react-hot-toast'
 
 
@@ -40,8 +41,8 @@ interface Profile {
 
 export default function ChatPage() {
     const { lang, t } = useLang()
+    const onlineUsers = useOnlineUsers()
     const [showEmoji, setShowEmoji] = useState(false)
-    const [showAttach, setShowAttach] = useState(false)
     const router = useRouter()
     const params = useParams<{ id: string }>()
     const chatId = params?.id as string
@@ -55,7 +56,6 @@ export default function ChatPage() {
     const [showMenu, setShowMenu] = useState(false)
     const [showProfile, setShowProfile] = useState(false)
     const [isBlocked, setIsBlocked] = useState(false)
-    const [isOnline, setIsOnline] = useState(false)
 
     const bottomRef = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLInputElement>(null)
@@ -64,6 +64,35 @@ export default function ChatPage() {
     const [callStatus, setCallStatus] = useState<'idle' | 'calling' | 'accepted' | 'rejected'>('idle')
     const [activeCallId, setActiveCallId] = useState<string | null>(null)
     const callChannelRef = useRef<any>(null)
+
+    const isOnline = Boolean(otherProfile?.id && onlineUsers.has(otherProfile.id))
+
+    async function markChatRead(targetChatId: string) {
+        try {
+            const { data: { session } } = await supabase.auth.getSession()
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+            if (session?.access_token) {
+                headers.Authorization = `Bearer ${session.access_token}`
+            }
+            const res = await fetch('/api/chat/mark-read', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ chatId: targetChatId }),
+            })
+            if (res.ok) {
+                const data = await res.json().catch(() => ({}))
+                window.dispatchEvent(
+                    new CustomEvent('wedly:unread-sync', {
+                        detail: { chatId: targetChatId, totalUnread: data?.totalUnread },
+                    })
+                )
+                return
+            }
+        } catch {
+            // Fall through to event sync
+        }
+        window.dispatchEvent(new CustomEvent('wedly:unread-sync', { detail: { chatId: targetChatId } }))
+    }
 
     useEffect(() => {
         if (!chatId) return
@@ -96,7 +125,7 @@ export default function ChatPage() {
 
         const { data: profile } = await supabase
             .from('profiles').select('*').eq('user_id', user.id).maybeSingle()
-        if (!profile) { router.push('/register'); return }
+        if (!profile) { router.push('/onboard'); return }
         setMyProfile(profile)
 
         const { data: chatData } = await supabase
@@ -107,7 +136,6 @@ export default function ChatPage() {
         const { data: other } = await supabase
             .from('profiles').select('*').eq('id', otherId).single()
         setOtherProfile(other)
-        setIsOnline(Math.random() > 0.4)
 
         const { data: blockData } = await supabase
             .from('blocks')
@@ -125,12 +153,7 @@ export default function ChatPage() {
         setMessages(msgs || [])
         setLoading(false)
 
-        await supabase
-            .from('messages')
-            .update({ read: true })
-            .eq('chat_id', chatId)
-            .neq('sender_id', profile.id)
-            .eq('read', false)
+        await markChatRead(chatId)
 
         // Setup realtime — only once
         if (channelRef.current) {
@@ -149,20 +172,19 @@ export default function ChatPage() {
                         return [...prev, newMessage]
                     })
                     if (newMessage.sender_id !== profile.id) {
-                        await supabase.from('messages').update({ read: true }).eq('id', newMessage.id)
+                        await markChatRead(chatId)
                     }
                 }
             )
+            .on(
+                'postgres_changes',
+                { event: 'UPDATE', schema: 'public', table: 'messages', filter: `chat_id=eq.${chatId}` },
+                (payload) => {
+                    const updated = payload.new as Message
+                    setMessages(prev => prev.map(m => (m.id === updated.id ? { ...m, read: updated.read } : m)))
+                }
+            )
             .subscribe()
-    }
-
-    async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>, type: string) {
-        toast.success(
-            type === 'image'
-                ? t('📷 Photo sharing coming soon!', '📷 फोटो भेजने की सुविधा जल्द आ रही है!')
-                : t('📄 Document sharing coming soon!', '📄 डॉक्यूमेंट भेजने की सुविधा जल्द आ रही है!')
-        )
-        setShowAttach(false)
     }
     async function startCall() {
         if (!myProfile || !otherProfile) return
@@ -360,269 +382,263 @@ export default function ChatPage() {
     const isGold = myProfile?.plan === 'gold' && otherProfile?.plan === 'gold'
 
     if (loading) return (
-        <div className="min-h-screen flex items-center justify-center bg-stone-50">
+        <div className="min-h-[100dvh] flex items-center justify-center bg-[#fffaf6]">
             <div className="text-center">
-                <div className="w-10 h-10 border-2 border-orange-200 border-t-orange-500 rounded-full animate-spin mx-auto mb-3" />
+                <div className="w-10 h-10 border-2 border-orange-200 border-t-[#c2410c] rounded-full animate-spin mx-auto mb-3" />
                 <p className="text-stone-400 text-sm">{t('Loading chat…', 'चैट लोड हो रही है…')}</p>
             </div>
         </div>
     )
 
     return (
-        <div className="flex flex-col h-screen bg-stone-50">
+        <div className="min-h-[100dvh] bg-[#fffaf6] md:py-4 md:px-4">
+            <div className="flex flex-col h-[100dvh] md:h-[calc(100dvh-2rem)] max-w-3xl mx-auto bg-white md:rounded-3xl md:border md:border-orange-100 md:shadow-lg overflow-hidden">
 
-            {/* HEADER */}
-            <div className="flex-shrink-0 bg-white border-b border-stone-200 px-4 py-3
-                      flex items-center gap-3 shadow-sm">
-                <Link href="/chat"
-                    className="w-9 h-9 rounded-full hover:bg-stone-100 flex items-center justify-center
-                     transition-colors text-stone-600 flex-shrink-0">
-                    <ArrowLeft className="w-5 h-5" />
-                </Link>
+                {/* HEADER */}
+                <div className="flex-shrink-0 bg-white/95 backdrop-blur-xl border-b border-orange-100 px-3 sm:px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]
+                          flex items-center gap-2.5 sm:gap-3 z-20">
+                    <Link href="/chat"
+                        aria-label={t('Back to chats', 'चैट पर वापस')}
+                        className="w-9 h-9 rounded-xl hover:bg-orange-50 flex items-center justify-center
+                         transition-colors text-stone-700 flex-shrink-0">
+                        <ArrowLeft className="w-5 h-5" />
+                    </Link>
 
-                <button onClick={() => setShowProfile(true)}
-                    className="flex items-center gap-3 flex-1 min-w-0 text-left">
-                    <div className="relative flex-shrink-0">
-                        {otherProfile?.photo_url ? (
-                            <img src={otherProfile.photo_url} className="w-10 h-10 rounded-full object-cover" alt="" />
-                        ) : (
-                            <div className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold"
-                                style={{ background: avBg, color: avColor }}>
-                                {otherProfile?.name?.charAt(0)}
-                            </div>
-                        )}
-                        {isOnline && (
-                            <div className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-white" />
-                        )}
-                    </div>
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-stone-900 text-sm truncate">{otherProfile?.name}</span>
-                            {otherProfile?.plan === 'gold' && (
-                                <Crown className="w-3.5 h-3.5 text-yellow-500 fill-yellow-400 flex-shrink-0" />
+                    <button onClick={() => setShowProfile(true)}
+                        className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0 text-left">
+                        <div className="relative flex-shrink-0">
+                            {otherProfile?.photo_url ? (
+                                <img src={otherProfile.photo_url} className="w-10 h-10 rounded-2xl object-cover border border-orange-100" alt="" />
+                            ) : (
+                                <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-bold"
+                                    style={{ background: avBg, color: avColor }}>
+                                    {otherProfile?.name?.charAt(0)}
+                                </div>
+                            )}
+                            {isOnline && (
+                                <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white" />
                             )}
                         </div>
-                        <p className="text-xs text-stone-400">
-                            {isOnline
-                                ? <span className="text-emerald-500 font-medium">{t('Online', 'ऑनलाइन')}</span>
-                                : `${otherProfile?.city || ''}${otherProfile?.state ? `, ${otherProfile.state}` : ''}`}
-                        </p>
-                    </div>
-                </button>
-
-                <div className="flex items-center gap-1">
-                    {isGold && (
-                        <button
-                            onClick={startCall}
-                            title={t('Voice call — Gold only', 'वॉइस कॉल — केवल गोल्ड प्लान')}
-                            className={`w-9 h-9 rounded-full flex items-center justify-center
-               transition-colors flex-shrink-0
-               ${callStatus === 'calling'
-                                    ? 'bg-green-100 text-green-600 animate-pulse'
-                                    : 'hover:bg-stone-100 text-stone-600'}`}>
-                            <Phone className="w-5 h-5" />
-                        </button>
-                    )}
-                    <div className="relative" ref={menuRef}>
-                        <button onClick={() => setShowMenu(p => !p)}
-                            className="w-9 h-9 rounded-full hover:bg-stone-100 flex items-center
-                         justify-center text-stone-600 transition-colors">
-                            <MoreVertical className="w-5 h-5" />
-                        </button>
-                        {showMenu && (
-                            <div className="absolute right-0 top-11 w-52 bg-white rounded-2xl border
-                              border-stone-200 shadow-xl z-50 py-1.5 overflow-hidden">
-                                <button onClick={() => { setShowProfile(true); setShowMenu(false) }}
-                                    className="w-full flex items-center gap-3 px-4 py-3 text-sm
-                             text-stone-700 hover:bg-stone-50 transition-colors text-left">
-                                    {t('View profile', 'प्रोफाइल देखें')}
-                                </button>
-                                <div className="h-px bg-stone-100 mx-3" />
-                                <button onClick={() => { handleUnmatch(); setShowMenu(false) }}
-                                    className="w-full flex items-center gap-3 px-4 py-3 text-sm
-                             text-orange-600 hover:bg-orange-50 transition-colors text-left">
-                                    <HeartOff className="w-4 h-4" /> {t('Unmatch', 'अनमैच करें')}
-                                </button>
-                                <button onClick={() => { handleBlock(); setShowMenu(false) }}
-                                    className="w-full flex items-center gap-3 px-4 py-3 text-sm
-                             text-red-600 hover:bg-red-50 transition-colors text-left">
-                                    <UserX className="w-4 h-4" /> {t('Block and report', 'ब्लॉक व रिपोर्ट')}
-                                </button>
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-[#431407] text-sm truncate">{otherProfile?.name}</span>
+                                {otherProfile?.plan === 'gold' && (
+                                    <Crown className="w-3.5 h-3.5 text-yellow-500 fill-yellow-400 flex-shrink-0" />
+                                )}
                             </div>
+                            <p className="text-[11px] text-stone-400 truncate">
+                                {isOnline
+                                    ? <span className="text-emerald-600 font-semibold">● {t('Online now', 'अभी ऑनलाइन')}</span>
+                                    : ([otherProfile?.city, otherProfile?.state].filter(Boolean).join(', ') || t('Verified member', 'सत्यापित सदस्य'))}
+                            </p>
+                        </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                        {isGold && (
+                            <button
+                                onClick={startCall}
+                                title={t('Voice call — Gold only', 'वॉइस कॉल — केवल गोल्ड प्लान')}
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center
+                                   transition-colors flex-shrink-0
+                                   ${callStatus === 'calling'
+                                        ? 'bg-emerald-100 text-emerald-600 animate-pulse'
+                                        : 'hover:bg-orange-50 text-[#7c2d12]'}`}>
+                                <Phone className="w-5 h-5" />
+                            </button>
                         )}
-                    </div>
-                </div>
-            </div>
-
-            {/* MATCH BANNER */}
-            {messages.length === 0 && !isBlocked && (
-                <div className="flex-shrink-0 bg-orange-50 border-b border-orange-100 px-4 py-3
-                        flex items-center gap-3">
-                    <span className="text-xl flex-shrink-0">🎉</span>
-                    <div>
-                        <p className="text-sm font-semibold text-orange-800">
-                            {t(`You matched with ${otherProfile?.name}!`, `${otherProfile?.name} के साथ आपका रिश्ता जुड़ा!`)}
-                        </p>
-                        <p className="text-xs text-orange-600">{t('Say hello and start your conversation.', 'नमस्ते कहें और बातचीत शुरू करें।')}</p>
-                    </div>
-                </div>
-            )}
-
-            {isBlocked && (
-                <div className="flex-shrink-0 bg-red-50 border-b border-red-100 px-4 py-3">
-                    <p className="text-sm text-red-700 text-center">{t('This conversation is no longer available.', 'यह बातचीत अब उपलब्ध नहीं है।')}</p>
-                </div>
-            )}
-
-            {/* MESSAGES */}
-            <div className="flex-1 overflow-y-auto px-4 py-4"
-                style={{ background: '#faf7f4' }}>
-                {groupByDate().map(group => (
-                    <div key={group.date}>
-                        <div className="flex items-center gap-3 my-4">
-                            <div className="flex-1 h-px bg-stone-200" />
-                            <span className="text-xs text-stone-400 font-medium px-3 py-1
-                               bg-stone-100 rounded-full flex-shrink-0">{group.date}</span>
-                            <div className="flex-1 h-px bg-stone-200" />
-                        </div>
-                        <div className="space-y-1">
-                            {group.messages.map((msg, idx) => {
-                                const isMe = msg.sender_id === myProfile?.id
-                                const prev = group.messages[idx - 1]
-                                const showAv = !isMe && (!prev || prev.sender_id !== msg.sender_id)
-                                return (
-                                    <div key={msg.id}
-                                        className={`flex items-end gap-2 ${isMe ? 'flex-row-reverse' : ''}`}>
-                                        <div className="w-7 h-7 flex-shrink-0">
-                                            {!isMe && showAv && (
-                                                otherProfile?.photo_url
-                                                    ? <img src={otherProfile.photo_url} className="w-7 h-7 rounded-full object-cover" alt="" />
-                                                    : <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
-                                                        style={{ background: avBg, color: avColor }}>
-                                                        {otherProfile?.name?.charAt(0)}
-                                                    </div>
-                                            )}
-                                        </div>
-                                        <div className={`max-w-[72%] flex flex-col gap-0.5 ${isMe ? 'items-end' : 'items-start'}`}>
-                                            <div className={`px-4 py-2.5 text-sm leading-relaxed
-                        ${isMe
-                                                    ? 'bg-orange-500 text-white rounded-2xl rounded-br-sm'
-                                                    : 'bg-white text-stone-800 rounded-2xl rounded-bl-sm border border-stone-100 shadow-sm'}`}>
-                                                {msg.content}
-                                            </div>
-                                            <div className={`flex items-center gap-1 px-1 ${isMe ? 'flex-row-reverse' : ''}`}>
-                                                <span className="text-xs text-stone-400">{formatTime(msg.created_at)}</span>
-                                                {isMe && (
-                                                    msg.read
-                                                        ? <CheckCheck className="w-3.5 h-3.5 text-orange-500" />
-                                                        : <Check className="w-3.5 h-3.5 text-stone-400" />
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                )
-                            })}
+                        <div className="relative" ref={menuRef}>
+                            <button onClick={() => setShowMenu(p => !p)}
+                                aria-label={t('Chat options', 'विकल्प')}
+                                className="w-9 h-9 rounded-xl hover:bg-orange-50 flex items-center
+                             justify-center text-stone-600 transition-colors">
+                                <MoreVertical className="w-5 h-5" />
+                            </button>
+                            {showMenu && (
+                                <div className="absolute right-0 top-11 w-52 bg-white rounded-2xl border
+                                  border-orange-100 shadow-xl z-50 py-1.5 overflow-hidden">
+                                    <button onClick={() => { setShowProfile(true); setShowMenu(false) }}
+                                        className="w-full flex items-center gap-3 px-4 py-3 text-sm
+                                 text-stone-700 hover:bg-orange-50 transition-colors text-left">
+                                        {t('View profile', 'प्रोफाइल देखें')}
+                                    </button>
+                                    <div className="h-px bg-stone-100 mx-3" />
+                                    <button onClick={() => { handleUnmatch(); setShowMenu(false) }}
+                                        className="w-full flex items-center gap-3 px-4 py-3 text-sm
+                                 text-orange-600 hover:bg-orange-50 transition-colors text-left">
+                                        <HeartOff className="w-4 h-4" /> {t('Unmatch', 'अनमैच करें')}
+                                    </button>
+                                    <button onClick={() => { handleBlock(); setShowMenu(false) }}
+                                        className="w-full flex items-center gap-3 px-4 py-3 text-sm
+                                 text-red-600 hover:bg-red-50 transition-colors text-left">
+                                        <UserX className="w-4 h-4" /> {t('Block and report', 'ब्लॉक व रिपोर्ट')}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
-                ))}
+                </div>
+
+                {/* MATCH BANNER */}
                 {messages.length === 0 && !isBlocked && (
-                    <div className="text-center py-12">
-                        <p className="text-stone-400 text-sm">{t('No messages yet — say hello! 👋', 'अभी कोई संदेश नहीं — नमस्ते कहें! 👋')}</p>
+                    <div className="flex-shrink-0 bg-gradient-to-r from-orange-50 to-amber-50 border-b border-orange-100 px-4 py-3
+                            flex items-center gap-3">
+                        <span className="text-xl flex-shrink-0">🎉</span>
+                        <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#431407] truncate">
+                                {t(`You matched with ${otherProfile?.name}!`, `${otherProfile?.name} के साथ आपका रिश्ता जुड़ा!`)}
+                            </p>
+                            <p className="text-xs text-[#9a3412]/80">{t('Say hello or tap a quick greeting below.', 'नमस्ते कहें या नीचे दिए संदेश से शुरुआत करें।')}</p>
+                        </div>
                     </div>
                 )}
-                <div ref={bottomRef} />
-            </div>
-            {/* INPUT BAR */}
-            {!isBlocked ? (
-                <div className="flex-shrink-0 bg-white border-t border-stone-200">
 
-                    {/* Emoji picker */}
-                    {showEmoji && (
-                        <div className="px-4 py-3 border-b border-stone-100">
-                            <div className="flex flex-wrap gap-2">
-                                {['😊', '😍', '🙏', '💑', '❤️', '👍', '😄', '🎉', '💝', '✨', '🌹', '💐',
-                                    '😂', '🤗', '😘', '💪', '🙌', '👏', '🥰', '😇', '💫', '🌟', '🎊', '🙈'].map(e => (
-                                        <button key={e} onClick={() => setNewMsg(prev => prev + e)}
-                                            className="text-xl hover:scale-125 transition-transform">
-                                            {e}
-                                        </button>
-                                    ))}
+                {isBlocked && (
+                    <div className="flex-shrink-0 bg-red-50 border-b border-red-100 px-4 py-3">
+                        <p className="text-sm text-red-700 text-center">{t('This conversation is no longer available.', 'यह बातचीत अब उपलब्ध नहीं है।')}</p>
+                    </div>
+                )}
+
+                {/* MESSAGES */}
+                <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-5 py-4 bg-[#fffaf6]">
+                    {groupByDate().map(group => (
+                        <div key={group.date}>
+                            <div className="flex items-center gap-3 my-4">
+                                <div className="flex-1 h-px bg-orange-100" />
+                                <span className="text-[11px] text-stone-400 font-semibold px-3 py-1
+                                   bg-white border border-orange-100 rounded-full flex-shrink-0">{group.date}</span>
+                                <div className="flex-1 h-px bg-orange-100" />
+                            </div>
+                            <div className="space-y-2">
+                                {group.messages.map((msg, idx) => {
+                                    const isMe = msg.sender_id === myProfile?.id
+                                    const prev = group.messages[idx - 1]
+                                    const showAv = !isMe && (!prev || prev.sender_id !== msg.sender_id)
+                                    return (
+                                        <div key={msg.id}
+                                            className={`flex items-end gap-2 ${isMe ? 'flex-row-reverse' : ''}`}>
+                                            <div className="w-7 h-7 flex-shrink-0">
+                                                {!isMe && showAv && (
+                                                    otherProfile?.photo_url
+                                                        ? <img src={otherProfile.photo_url} className="w-7 h-7 rounded-full object-cover" alt="" />
+                                                        : <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
+                                                            style={{ background: avBg, color: avColor }}>
+                                                            {otherProfile?.name?.charAt(0)}
+                                                        </div>
+                                                )}
+                                            </div>
+                                            <div className={`max-w-[78%] sm:max-w-[68%] flex flex-col gap-0.5 min-w-0 ${isMe ? 'items-end' : 'items-start'}`}>
+                                                <div className={`px-3.5 py-2.5 text-sm leading-relaxed break-words [overflow-wrap:anywhere]
+                                                    ${isMe
+                                                        ? 'bg-[#c2410c] text-white rounded-2xl rounded-br-sm shadow-sm'
+                                                        : 'bg-white text-stone-800 rounded-2xl rounded-bl-sm border border-orange-100 shadow-sm'}`}>
+                                                    {msg.content}
+                                                </div>
+                                                <div className={`flex items-center gap-1 px-1 ${isMe ? 'flex-row-reverse' : ''}`}>
+                                                    <span className="text-[10px] text-stone-400">{formatTime(msg.created_at)}</span>
+                                                    {isMe && (
+                                                        msg.read
+                                                            ? <CheckCheck className="w-3.5 h-3.5 text-[#c2410c]" />
+                                                            : <Check className="w-3.5 h-3.5 text-stone-400" />
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    ))}
+
+                    {messages.length === 0 && !isBlocked && (
+                        <div className="text-center py-8 px-2">
+                            <p className="text-stone-400 text-sm mb-4">{t('No messages yet — say hello! 👋', 'अभी कोई संदेश नहीं — नमस्ते कहें! 👋')}</p>
+                            <div className="flex flex-wrap justify-center gap-2">
+                                {[
+                                    t('Namaste 🙏 Loved your profile', 'नमस्ते 🙏 आपकी प्रोफाइल बहुत अच्छी लगी'),
+                                    t('Can our families connect?', 'क्या दोनों परिवार आपस में बात कर सकते हैं?'),
+                                    t('Tell me more about your work 😊', 'अपने काम व परिवार के बारे में बताएं 😊'),
+                                ].map(starter => (
+                                    <button
+                                        key={starter}
+                                        type="button"
+                                        onClick={() => {
+                                            setNewMsg(starter)
+                                            inputRef.current?.focus()
+                                        }}
+                                        className="text-xs bg-white hover:bg-orange-50 border border-orange-200 text-[#7c2d12] font-medium px-3 py-2 rounded-xl transition-colors shadow-sm"
+                                    >
+                                        {starter}
+                                    </button>
+                                ))}
                             </div>
                         </div>
                     )}
+                    <div ref={bottomRef} />
+                </div>
 
-                    {/* Attachment options */}
-                    {showAttach && (
-                        <div className="px-4 py-3 border-b border-stone-100 flex gap-4">
-                            <label className="flex flex-col items-center gap-1 cursor-pointer">
-                                <div className="w-12 h-12 bg-orange-50 rounded-2xl flex items-center justify-center">
-                                    <span className="text-xl">📷</span>
-                                </div>
-                                <span className="text-xs text-stone-500">{t('Photo', 'फोटो')}</span>
-                                <input type="file" accept="image/*" className="hidden"
-                                    onChange={e => handleFileUpload(e, 'image')} />
-                            </label>
-                            <label className="flex flex-col items-center gap-1 cursor-pointer">
-                                <div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center">
-                                    <span className="text-xl">📄</span>
-                                </div>
-                                <span className="text-xs text-stone-500">{t('Document', 'डॉक्यूमेंट')}</span>
-                                <input type="file" accept=".pdf,.doc,.docx" className="hidden"
-                                    onChange={e => handleFileUpload(e, 'document')} />
-                            </label>
-                        </div>
-                    )}
+                {/* INPUT BAR */}
+                {!isBlocked ? (
+                    <div className="flex-shrink-0 bg-white border-t border-orange-100 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
 
-                    <div className="flex items-center gap-2 px-4 py-3">
-                        <button
-                            onClick={() => { setShowEmoji(p => !p); setShowAttach(false) }}
-                            className={`w-9 h-9 rounded-full flex items-center justify-center
-                   transition-colors flex-shrink-0
-                   ${showEmoji
-                                    ? 'bg-orange-100 text-orange-500'
-                                    : 'hover:bg-stone-100 text-stone-400'}`}>
-                            <Smile className="w-5 h-5" />
-                        </button>
-                        <input
-                            ref={inputRef}
-                            type="text"
-                            value={newMsg}
-                            onChange={e => setNewMsg(e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage() } }}
-                            onFocus={() => { setShowEmoji(false); setShowAttach(false) }}
-                            placeholder={t('Type a message…', 'संदेश लिखें…')}
-                            className="flex-1 bg-stone-100 border border-transparent rounded-2xl px-4 py-2.5
-                   text-sm text-stone-800 outline-none focus:border-orange-300 focus:bg-white
-                   transition-all placeholder:text-stone-400"
-                        />
-                        <button
-                            onClick={() => { setShowAttach(p => !p); setShowEmoji(false) }}
-                            className={`w-9 h-9 rounded-full flex items-center justify-center
-                   transition-colors flex-shrink-0
-                   ${showAttach
-                                    ? 'bg-orange-100 text-orange-500'
-                                    : 'hover:bg-stone-100 text-stone-400'}`}>
-                            <Paperclip className="w-5 h-5" />
-                        </button>
-                        {newMsg.trim() ? (
-                            <button onClick={sendMessage} disabled={sending}
-                                className="w-10 h-10 bg-orange-500 hover:bg-orange-600 text-white rounded-full
-                     flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-60">
+                        {/* Emoji picker */}
+                        {showEmoji && (
+                            <div className="px-4 py-2.5 border-b border-orange-50 bg-[#fffaf6]">
+                                <div className="flex flex-wrap gap-2">
+                                    {['😊', '😍', '🙏', '💑', '❤️', '👍', '😄', '🎉', '💝', '✨', '🌹', '💐',
+                                        '😂', '🤗', '😘', '💪', '🙌', '👏', '🥰', '😇', '💫', '🌟', '🎊', '🙈'].map(e => (
+                                            <button key={e} type="button" onClick={() => setNewMsg(prev => prev + e)}
+                                                className="text-xl hover:scale-125 transition-transform p-0.5">
+                                                {e}
+                                            </button>
+                                        ))}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="flex items-center gap-2 px-3 sm:px-4 py-2.5">
+                            <button
+                                type="button"
+                                aria-label={t('Emoji', 'इमोजी')}
+                                onClick={() => setShowEmoji(p => !p)}
+                                className={`w-9 h-9 rounded-full flex items-center justify-center
+                                    transition-colors flex-shrink-0
+                                    ${showEmoji
+                                        ? 'bg-orange-100 text-[#c2410c]'
+                                        : 'hover:bg-orange-50 text-stone-400'}`}>
+                                <Smile className="w-5 h-5" />
+                            </button>
+                            <input
+                                ref={inputRef}
+                                type="text"
+                                value={newMsg}
+                                onChange={e => setNewMsg(e.target.value)}
+                                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage() } }}
+                                onFocus={() => setShowEmoji(false)}
+                                placeholder={t('Type a message…', 'संदेश लिखें…')}
+                                className="flex-1 min-w-0 bg-[#fffaf6] border border-orange-100 rounded-2xl px-4 py-2.5
+                                           text-sm text-stone-800 outline-none focus:border-[#c2410c] focus:bg-white
+                                           transition-all placeholder:text-stone-400"
+                            />
+                            <button
+                                type="button"
+                                onClick={sendMessage}
+                                disabled={sending || !newMsg.trim()}
+                                aria-label={t('Send', 'भेजें')}
+                                className="w-10 h-10 bg-[#c2410c] hover:bg-[#9a3412] text-white rounded-full
+                                           flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-35 shadow-sm">
                                 {sending
                                     ? <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                                     : <Send className="w-4 h-4" />
                                 }
                             </button>
-                        ) : (
-                            <div className="w-9 h-9 flex-shrink-0" />
-                        )}
+                        </div>
                     </div>
-                </div>
-            ) : (
-                <div className="flex-shrink-0 bg-stone-100 border-t border-stone-200 px-4 py-4 text-center">
-                    <p className="text-stone-500 text-sm">{t('You can no longer send messages here.', 'अब आप यहाँ संदेश नहीं भेज सकते।')}</p>
-                </div>
-            )}
+                ) : (
+                    <div className="flex-shrink-0 bg-stone-100 border-t border-stone-200 px-4 py-4 text-center pb-[max(1rem,env(safe-area-inset-bottom))]">
+                        <p className="text-stone-500 text-sm">{t('You can no longer send messages here.', 'अब आप यहाँ संदेश नहीं भेज सकते।')}</p>
+                    </div>
+                )}
 
             {/* PROFILE DRAWER */}
             {showProfile && otherProfile && (
@@ -638,7 +654,7 @@ export default function ChatPage() {
                                 <X className="w-4 h-4 text-stone-600" />
                             </button>
                         </div>
-                        <div className="p-5">
+                        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                             <div className="flex items-start gap-4 mb-5">
                                 {otherProfile.photo_url ? (
                                     <img src={otherProfile.photo_url}
@@ -699,8 +715,8 @@ export default function ChatPage() {
                                     {t('Full profile', 'पूरी प्रोफाइल')}
                                 </Link>
                                 <button onClick={() => setShowProfile(false)}
-                                    className="flex-1 py-3 bg-orange-500 text-white text-sm font-semibold
-                             rounded-xl hover:bg-orange-600 transition-colors">
+                                    className="flex-1 py-3 bg-[#c2410c] text-white text-sm font-semibold
+                             rounded-xl hover:bg-[#9a3412] transition-colors">
                                     {t('Continue chat →', 'चैट जारी रखें →')}
                                 </button>
                             </div>
@@ -708,6 +724,7 @@ export default function ChatPage() {
                     </div>
                 </div>
             )}
+            </div>
         </div>
     )
 }

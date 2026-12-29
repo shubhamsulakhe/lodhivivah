@@ -5,6 +5,7 @@ import IncomingCallBanner from '@/components/IncomingCallBanner'
 import { LanguageProvider } from '@/components/LanguageProvider'
 import PwaManager from '@/components/PwaManager'
 import MobileBottomNav from '@/components/MobileBottomNav'
+import { PresenceProvider } from '@/components/PresenceProvider'
 
 export const viewport: Viewport = {
   themeColor: '#ea580c',
@@ -52,10 +53,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <LanguageProvider>
-          {children}
-          <IncomingCallBanner />
-          <PwaManager />
-          <MobileBottomNav />
+          <PresenceProvider>
+            {children}
+            <IncomingCallBanner />
+            <PwaManager />
+            <MobileBottomNav />
           <Toaster
             position="top-right"
             containerStyle={{ top: 72 }}
@@ -74,6 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               error: { iconTheme: { primary: '#e11d48', secondary: '#fff' } },
             }}
           />
+          </PresenceProvider>
         </LanguageProvider>
       </body>
     </html>

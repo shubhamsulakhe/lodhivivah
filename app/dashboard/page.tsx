@@ -6,6 +6,7 @@ import { Notifications } from '@/lib/notifications'
 import { computeMatchInsight } from '@/lib/matchScore'
 import { isPushSupported, hasActivePushSubscription, subscribeToPush, getPushErrorMessage } from '@/lib/pushClient'
 import { useLang } from '@/components/LanguageProvider'
+import { useOnlineUsers } from '@/components/PresenceProvider'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import OnboardingBanner from '@/components/OnboardingBanner'
@@ -23,6 +24,7 @@ function DashboardContent() {
   const router = useRouter()
   const params = useSearchParams()
   const { lang, t } = useLang()
+  const onlineUsers = useOnlineUsers()
   const [profile, setProfile] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [interests, setInterests] = useState<any[]>([])
@@ -47,7 +49,7 @@ function DashboardContent() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/login'); return }
     const { data: prof } = await supabase.from('profiles').select('*').eq('user_id', user.id).maybeSingle()
-    if (!prof) { router.push('/register'); return }
+    if (!prof) { router.push('/onboard'); return }
     setProfile(prof)
     setLoading(false)
 
@@ -350,6 +352,11 @@ function DashboardContent() {
                       <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm text-[#7c2d12] text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
                         {p._insight.score}% {t('Match', 'मिलान')}
                       </div>
+                      {onlineUsers.has(p.id) && (
+                        <div className="absolute top-2 right-2 bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow-sm flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-white" /> {t('Live', 'ऑनलाइन')}
+                        </div>
+                      )}
                       {p._insight.gotraSafe === true && (
                         <div className="absolute bottom-2 left-2 bg-emerald-600/90 text-white text-[9px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
                           <ShieldCheck className="w-2.5 h-2.5" /> {t('Gotra Safe', 'गोत्र सुरक्षित')}
