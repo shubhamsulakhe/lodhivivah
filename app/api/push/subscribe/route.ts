@@ -3,6 +3,11 @@ import { getSupabaseAdmin, verifyUser } from '@/lib/supabase/admin'
 
 export const dynamic = 'force-dynamic'
 
+export async function GET() {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || null
+  return NextResponse.json({ publicKey })
+}
+
 export async function POST(req: NextRequest) {
   try {
     const user = await verifyUser(req)

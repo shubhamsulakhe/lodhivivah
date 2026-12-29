@@ -88,8 +88,9 @@ export default function PwaManager() {
     setDeferredPrompt(null)
   }
 
-  // Keep dedicated event registration page clean
-  if (!showPrompt || pathname?.startsWith('/events') || pathname?.startsWith('/admin')) {
+  // Show floating install card only on home & dashboard so browse/chat cards stay unobstructed
+  const showOnRoute = pathname === '/' || pathname === '/dashboard'
+  if (!showPrompt || !showOnRoute) {
     return null
   }
 

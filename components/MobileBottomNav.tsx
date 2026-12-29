@@ -34,22 +34,32 @@ export default function MobileBottomNav() {
         .maybeSingle()
       if (!profile || !mounted) return
 
-      const [{ count: interestCount }, { count: msgCount }] = await Promise.all([
+      const { data: myChats } = await supabase
+        .from('chats')
+        .select('id')
+        .or(`user1_id.eq.${profile.id},user2_id.eq.${profile.id}`)
+
+      const myChatIds = (myChats || []).map((c) => c.id)
+
+      const [{ count: interestCount }, msgRes] = await Promise.all([
         supabase
           .from('interests')
           .select('id', { count: 'exact', head: true })
           .eq('receiver_id', profile.id)
           .eq('status', 'pending'),
-        supabase
-          .from('messages')
-          .select('id', { count: 'exact', head: true })
-          .eq('read', false)
-          .neq('sender_id', profile.id),
+        myChatIds.length > 0
+          ? supabase
+              .from('messages')
+              .select('id', { count: 'exact', head: true })
+              .in('chat_id', myChatIds)
+              .eq('read', false)
+              .neq('sender_id', profile.id)
+          : Promise.resolve({ count: 0 }),
       ])
 
       if (!mounted) return
       setPendingCount(interestCount || 0)
-      setUnreadChats(msgCount || 0)
+      setUnreadChats(msgRes.count || 0)
     }
 
     loadBadges()

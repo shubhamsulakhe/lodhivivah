@@ -58,6 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <MobileBottomNav />
           <Toaster
             position="top-right"
+            containerStyle={{ top: 72 }}
             toastOptions={{
               style: {
                 background: '#fff',

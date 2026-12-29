@@ -26,7 +26,7 @@ const COMMUNITIES = [
   { value: 'brahmin', label: 'Brahmin Samaj' },
 ]
 
-type QuickChip = 'all' | 'same_city' | 'gotra_safe' | 'govt' | 'tech' | 'medical' | 'business'
+type QuickChip = 'all' | 'same_city' | 'same_state' | 'gotra_safe' | 'govt' | 'tech' | 'medical' | 'business'
 
 export default function ProfilesPage() {
   const router = useRouter()
@@ -62,6 +62,9 @@ export default function ProfilesPage() {
     if (quickChip === 'same_city' && myProfile?.city) {
       const myCity = String(myProfile.city).trim().toLowerCase()
       result = result.filter(p => String(p.city || '').trim().toLowerCase() === myCity)
+    } else if (quickChip === 'same_state' && myProfile?.state) {
+      const myState = String(myProfile.state).trim().toLowerCase()
+      result = result.filter(p => String(p.state || '').trim().toLowerCase() === myState)
     } else if (quickChip === 'gotra_safe') {
       result = result.filter(p => p._insight?.gotraSafe === true)
     } else if (quickChip === 'govt') {
@@ -176,7 +179,8 @@ export default function ProfilesPage() {
 
   const quickChips: { id: QuickChip; label: string }[] = [
     { id: 'all', label: t('All', 'सभी') },
-    ...(myProfile?.city ? [{ id: 'same_city' as QuickChip, label: `📍 ${myProfile.city}` }] : []),
+    ...(myProfile?.city ? [{ id: 'same_city' as QuickChip, label: t('📍 My City', '📍 मेरा शहर') }] : []),
+    ...(myProfile?.state ? [{ id: 'same_state' as QuickChip, label: t('🗺️ My State', '🗺️ मेरा राज्य') }] : []),
     { id: 'gotra_safe', label: t('✓ Gotra Safe', '✓ गोत्र सुरक्षित') },
     { id: 'govt', label: t('🏛️ Govt / Teaching', '🏛️ सरकारी / शिक्षक') },
     { id: 'tech', label: t('💻 IT / Engg', '💻 इंजीनियरिंग') },
@@ -239,7 +243,7 @@ export default function ProfilesPage() {
           </div>
 
           {/* 1-tap quick chips */}
-          <div className="flex gap-2 overflow-x-auto pb-0.5">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
             {quickChips.map(chip => (
               <button
                 key={chip.id}

@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { Notifications } from '@/lib/notifications'
 import { computeMatchInsight } from '@/lib/matchScore'
-import { isPushSupported, hasActivePushSubscription, subscribeToPush } from '@/lib/pushClient'
+import { isPushSupported, hasActivePushSubscription, subscribeToPush, getPushErrorMessage } from '@/lib/pushClient'
 import { useLang } from '@/components/LanguageProvider'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
@@ -22,7 +22,7 @@ import toast from 'react-hot-toast'
 function DashboardContent() {
   const router = useRouter()
   const params = useSearchParams()
-  const { t } = useLang()
+  const { lang, t } = useLang()
   const [profile, setProfile] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [interests, setInterests] = useState<any[]>([])
@@ -101,11 +101,9 @@ function DashboardContent() {
     if (res.ok) {
       setShowPushCard(false)
       toast.success(t('Phone notifications enabled! 🔔', 'फोन नोटिफिकेशन चालू हो गए! 🔔'))
-    } else if (res.reason === 'denied') {
-      setShowPushCard(false)
-      toast.error(t('Notifications blocked in browser settings', 'ब्राउज़र सेटिंग से नोटिफिकेशन अनुमति दें'))
     } else {
-      toast.error(t('Please try again after installing app', 'कृपया पुनः प्रयास करें'))
+      if (res.reason === 'denied') setShowPushCard(false)
+      toast.error(getPushErrorMessage(res, lang), { duration: 5000 })
     }
   }
 
@@ -308,7 +306,7 @@ function DashboardContent() {
               </Link>
             </div>
 
-            <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
+            <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 -mx-1 px-1 snap-x">
               {recommended.map((p) => {
                 const avStyle = getAvatarStyle(p.gender)
                 return (

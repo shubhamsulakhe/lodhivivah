@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { unstable_noStore as noStore } from 'next/cache'
-import { getSupabaseAdmin, verifyAdmin } from '@/lib/supabase/admin'
+import { getSupabaseAdmin, verifyAdmin, verifyUser } from '@/lib/supabase/admin'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,11 +46,35 @@ export async function GET(req: NextRequest) {
       )
     }
 
-    const { data: events, error } = await supabaseAdmin
+    const communityParam = req.nextUrl.searchParams.get('community')
+    const slugParam = req.nextUrl.searchParams.get('slug')
+
+    let query = supabaseAdmin
       .from('events')
       .select('id, slug, title, title_hindi, description, organizer, community, event_date, google_meet, youtube_live, banner_url, venue, status')
       .eq('status', 'active')
-      .order('event_date', { ascending: true })
+
+    if (slugParam) {
+      query = query.eq('slug', slugParam)
+    } else if (communityParam) {
+      query = query.in('community', [communityParam, 'all'])
+    } else {
+      // If user is logged in (non-admin), show only events for their own community
+      const user = await verifyUser(req)
+      if (user && user.id !== process.env.NEXT_PUBLIC_ADMIN_USER_ID) {
+        const { data: prof } = await supabaseAdmin
+          .from('profiles')
+          .select('community')
+          .eq('user_id', user.id)
+          .maybeSingle()
+
+        if (prof?.community) {
+          query = query.in('community', [prof.community, 'all'])
+        }
+      }
+    }
+
+    const { data: events, error } = await query.order('event_date', { ascending: true })
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })

@@ -40,12 +40,28 @@ export async function hasActivePushSubscription(): Promise<boolean> {
   }
 }
 
-export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string }> {
+async function resolveVapidPublicKey(): Promise<string | null> {
+  if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) {
+    return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+  }
+  try {
+    const res = await fetch('/api/push/subscribe', { cache: 'no-store' })
+    if (res.ok) {
+      const data = await res.json()
+      return data?.publicKey || null
+    }
+  } catch {
+    // Ignore network error
+  }
+  return null
+}
+
+export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string; detail?: string }> {
   if (!isPushSupported()) {
     return { ok: false, reason: 'unsupported' }
   }
 
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+  const publicKey = await resolveVapidPublicKey()
   if (!publicKey) {
     return { ok: false, reason: 'missing_vapid' }
   }
@@ -82,11 +98,44 @@ export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string 
     })
 
     if (!res.ok) {
-      return { ok: false, reason: 'server_error' }
+      const errData = await res.json().catch(() => ({}))
+      return { ok: false, reason: 'server_error', detail: errData?.error }
     }
 
     return { ok: true }
-  } catch {
-    return { ok: false, reason: 'error' }
+  } catch (err: unknown) {
+    const detail = err instanceof Error ? err.message : undefined
+    return { ok: false, reason: 'error', detail }
+  }
+}
+
+export function getPushErrorMessage(
+  res: { reason?: string; detail?: string },
+  lang: 'en' | 'hi' = 'en'
+): string {
+  const hi = lang === 'hi'
+  switch (res.reason) {
+    case 'missing_vapid':
+      return hi
+        ? 'सर्वर पर Push Key सेट नहीं है — कृपया Vercel में VAPID Key जोड़कर Redeploy करें।'
+        : 'Push key missing on server — add NEXT_PUBLIC_VAPID_PUBLIC_KEY in Vercel & redeploy.'
+    case 'denied':
+      return hi
+        ? 'ब्राउज़र सेटिंग में नोटिफिकेशन ब्लॉक हैं — कृपया अनुमति दें।'
+        : 'Notifications are blocked in browser settings. Please allow notifications.'
+    case 'unsupported':
+      return hi
+        ? 'iPhone पर Home Screen ऐप से खोलें, या Android Chrome का उपयोग करें।'
+        : 'Notifications require Chrome on Android, or the Home Screen app on iPhone (iOS 16.4+).'
+    case 'not_logged_in':
+      return hi ? 'कृपया पहले लॉगिन करें।' : 'Please log in first.'
+    case 'server_error':
+      return res.detail
+        ? `${hi ? 'सर्वर त्रुटि' : 'Server error'}: ${res.detail}`
+        : hi
+          ? 'अलर्ट सेव करने में समस्या आई।'
+          : 'Could not save push subscription on server.'
+    default:
+      return res.detail || (hi ? 'इस डिवाइस पर नोटिफिकेशन चालू नहीं हो सके।' : 'Could not enable alerts on this device.')
   }
 }

@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase/client'
 import { Bell, Heart, MessageCircle, CheckCircle, X, User, BellRing } from 'lucide-react'
 import Link from 'next/link'
 import { useLang } from './LanguageProvider'
-import { isPushSupported, hasActivePushSubscription, subscribeToPush } from '@/lib/pushClient'
+import { isPushSupported, hasActivePushSubscription, subscribeToPush, getPushErrorMessage } from '@/lib/pushClient'
 import toast from 'react-hot-toast'
 
 interface Notification {
@@ -19,7 +19,7 @@ interface Notification {
 }
 
 export default function NotificationBell() {
-  const { t } = useLang()
+  const { lang, t } = useLang()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [open, setOpen]                   = useState(false)
   const [profileId, setProfileId]         = useState<string | null>(null)
@@ -95,10 +95,8 @@ export default function NotificationBell() {
     if (res.ok) {
       setPushEnabled(true)
       toast.success(t('Phone alerts enabled! 🔔', 'फोन अलर्ट चालू हो गए! 🔔'))
-    } else if (res.reason === 'denied') {
-      toast.error(t('Notifications blocked in browser settings', 'ब्राउज़र सेटिंग से नोटिफिकेशन अनुमति दें'))
     } else {
-      toast.error(t('Could not enable alerts on this device', 'इस डिवाइस पर अलर्ट चालू नहीं हो सके'))
+      toast.error(getPushErrorMessage(res, lang), { duration: 5000 })
     }
   }
 

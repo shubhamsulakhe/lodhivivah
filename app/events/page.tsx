@@ -1,8 +1,10 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { supabase } from '@/lib/supabase/client'
 import Logo from '@/components/Logo'
 import { COMMUNITIES, getCommunityLogo } from '@/lib/communities'
+import { useLang } from '@/components/LanguageProvider'
 import {
   Calendar, Video, Youtube, Users, Send,
   Loader2, ArrowLeft, Phone, User, GraduationCap,
@@ -135,6 +137,7 @@ function EventPartnerFooter({ organizer }: { organizer?: string }) {
 }
 
 export default function EventPage() {
+  const { t } = useLang()
   const [events, setEvents]           = useState<EventData[]>([])
   const [selectedIdx, setSelectedIdx] = useState(0)
   const [loading, setLoading]         = useState(true)
@@ -152,7 +155,14 @@ export default function EventPage() {
 
   async function loadEvents() {
     try {
-      const res = await fetch('/api/events', { cache: 'no-store' })
+      const { data: { session } } = await supabase.auth.getSession()
+      const headers: Record<string, string> = {}
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`
+      }
+      const params = new URLSearchParams(window.location.search)
+      const qs = params.toString()
+      const res = await fetch(`/api/events${qs ? `?${qs}` : ''}`, { cache: 'no-store', headers })
       const data = await res.json()
       if (res.ok) {
         setEvents(data.events || [])
@@ -262,16 +272,21 @@ export default function EventPage() {
           <div className="text-center max-w-sm">
             <div className="text-5xl mb-4">📅</div>
             <h2 className="text-xl font-bold text-[#431407] mb-2" style={{ fontFamily: 'Georgia,serif' }}>
-              {loadError ? 'डेटा लोड करने में समस्या' : 'कोई कार्यक्रम निर्धारित नहीं'}
+              {loadError
+                ? t('Unable to load events', 'डेटा लोड करने में समस्या')
+                : t('No Event Scheduled for Your Community', 'आपके समाज का कोई कार्यक्रम निर्धारित नहीं')}
             </h2>
             <p className="text-stone-400 text-sm mb-6">
               {loadError
                 ? loadError
-                : 'अभी कोई आगामी कार्यक्रम नहीं है। नए कार्यक्रम की जानकारी के लिए जुड़े रहें।'}
+                : t(
+                    'There is no upcoming event scheduled for your community right now. Check back soon!',
+                    'अभी आपके समाज का कोई आगामी कार्यक्रम नहीं है। नए कार्यक्रम की जानकारी के लिए जुड़े रहें।'
+                  )}
             </p>
-            <Link href="/"
+            <Link href="/dashboard"
               className="inline-flex items-center gap-2 text-sm font-semibold text-orange-600 hover:text-orange-700">
-              <ArrowLeft className="w-4 h-4" /> Wedly होम पेज
+              <ArrowLeft className="w-4 h-4" /> {t('Back to Wedly', 'Wedly होम पेज')}
             </Link>
           </div>
         </div>
@@ -370,7 +385,7 @@ export default function EventPage() {
           <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-2">
             आगामी कार्यक्रम चुनें
           </p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {events.map((ev, idx) => (
               <button
                 key={ev.id}
