@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
+import { useLang } from '@/components/LanguageProvider'
 import {
   Heart, MessageCircle, Phone, Shield, Star,
-  ChevronRight, Check, Users, Sparkles, ArrowRight, Crown
+  ChevronRight, Check, Users, Sparkles, ArrowRight
 } from 'lucide-react'
 
 const COMMUNITIES = [
@@ -45,6 +46,7 @@ const DEMO_PROFILES = [
 ]
 
 export default function HomePage() {
+  const { t } = useLang()
   const [count, setCount]             = useState(50)
   const [activeCom, setActiveCom]     = useState(0)
   const [chatOpen, setChatOpen]       = useState(false)
@@ -85,7 +87,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fffaf6] overflow-x-hidden">
+    <div className="min-h-screen bg-[#fffaf6] overflow-x-hidden pb-16 md:pb-0">
       <Navbar />
 
       {/* ── HERO ── */}
@@ -118,28 +120,30 @@ export default function HomePage() {
                               px-4 py-2 rounded-full mb-6">
                 <span className="w-2 h-2 bg-orange-500 rounded-full animate-pulse"/>
                 <span className="text-xs font-semibold text-orange-700 tracking-wide">
-                  {count}+ Verified Profiles Live
+                  {count}+ {t('Verified Profiles Live', 'सत्यापित प्रोफाइल लाइव')}
                 </span>
               </div>
 
               <h1 className="text-[40px] sm:text-[58px] lg:text-[70px] font-black leading-[0.93]
                              text-[#431407] mb-3 tracking-tight"
                 style={{ fontFamily:'Georgia,serif' }}>
-                अपना<br/>
+                {t('Find Your', 'अपना')}<br/>
                 <em className="text-orange-600 not-italic" style={{ fontStyle:'italic', fontWeight:300 }}>
-                  जीवनसाथी
+                  {t('Forever', 'जीवनसाथी')}
                 </em><br/>
-                खोजें।
+                {t('Match.', 'खोजें।')}
               </h1>
               <p className="text-base text-orange-700/70 mb-1"
                 style={{ fontFamily:'Georgia,serif', fontStyle:'italic' }}>
-                Find Your Forever.
+                {t('Trusted by families across India.', 'अपना समाज, अपना मंच।')}
               </p>
 
               <p className="text-sm sm:text-base text-stone-500 leading-relaxed
                             max-w-sm mx-auto lg:mx-0 mb-8 mt-4">
-                India's most trusted community matrimony platform. Verified profiles, live chat, voice calls —
-                <strong className="text-orange-700"> completely free</strong> to join.
+                {t(
+                  'India’s trusted community matrimony app. Verified profiles, live chat, voice calls — completely free to join.',
+                  'भारत का भरोसेमंद समाज विवाह ऐप। सत्यापित प्रोफाइल, लाइव चैट और वॉइस कॉल — जुड़ना बिल्कुल मुफ्त।'
+                )}
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center
@@ -149,7 +153,7 @@ export default function HomePage() {
                              hover:bg-[#9a3412] text-white font-bold text-base
                              px-8 py-4 rounded-2xl transition-all shadow-lg
                              shadow-orange-200 hover:-translate-y-0.5 active:translate-y-0">
-                  मुफ्त रजिस्टर करें
+                  {t('Register Free', 'मुफ्त रजिस्टर करें')}
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link href="/profiles"
@@ -157,7 +161,7 @@ export default function HomePage() {
                              border border-orange-200 text-orange-700 font-semibold
                              text-base px-8 py-4 rounded-2xl transition-all
                              hover:bg-orange-50 hover:-translate-y-0.5">
-                  Profiles देखें
+                  {t('Browse Profiles', 'प्रोफाइल देखें')}
                   <ChevronRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -593,7 +597,7 @@ export default function HomePage() {
       <Footer />
 
       {/* ── CHATBOT ── */}
-      <div className="fixed bottom-5 right-4 sm:right-6 z-50">
+      <div className="fixed bottom-20 md:bottom-5 right-4 sm:right-6 z-40">
         {chatOpen && (
           <div className="absolute bottom-16 right-0 w-[290px] sm:w-[320px] bg-white rounded-3xl
                           shadow-2xl border border-orange-100 overflow-hidden">

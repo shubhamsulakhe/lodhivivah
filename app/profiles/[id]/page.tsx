@@ -13,6 +13,9 @@ import {
   Calendar, Home, Star
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
+import { Notifications } from '@/lib/notifications'
+import { computeMatchInsight, formatWhatsAppBiodata } from '@/lib/matchScore'
+import { useLang } from '@/components/LanguageProvider'
 import toast from 'react-hot-toast'
 
 const COMMUNITY_LABELS: Record<string, string> = {
@@ -32,6 +35,7 @@ const COMMUNITY_LABELS: Record<string, string> = {
 export default function ProfileDetailPage() {
   const router = useRouter()
   const params = useParams<{ id: string }>()
+  const { lang, t } = useLang()
   const profileId = params?.id as string
 
   const [profile, setProfile] = useState<any>(null)
@@ -73,18 +77,9 @@ export default function ProfileDetailPage() {
       })
     } catch (_) { }
 
-    // Notify Gold profile owners of view
+    // Notify Gold profile owners of view (in-app + phone push)
     if (prof.plan === 'gold') {
-      try {
-        await supabase.from('notifications').insert({
-          user_id: prof.id,
-          type: 'profile_viewed',
-          title: `👀 ${me.name} ने आपकी profile देखी`,
-          body: 'देखें किसने visit किया — Gold feature',
-          link: `/profiles/${me.id}`,
-          read: false,
-        })
-      } catch (_) { }
+      await Notifications.profileViewed(prof.id, me.name, me.id)
     }
 
     const { data: existingInterest } = await supabase
@@ -117,17 +112,8 @@ export default function ProfileDetailPage() {
       }).select().single()
       if (error) throw error
       setInterest(data)
-      toast.success('Interest sent! 💝')
-      try {
-        await supabase.from('notifications').insert({
-          user_id: profile.id,
-          type: 'interest_received',
-          title: `💝 ${myProfile.name} ने आपको interest भेजा!`,
-          body: `${myProfile.city || ''} से — profile देखें और reply करें`,
-          link: `/profiles/${myProfile.id}`,
-          read: false,
-        })
-      } catch (_) { }
+      toast.success(t('Interest sent! 💝', 'प्रस्ताव भेजा गया! 💝'))
+      await Notifications.interestReceived(profile.id, myProfile.name, myProfile.id)
     } catch (e: any) {
       if (e.message?.includes('unique')) toast.error('Interest already sent!')
       else toast.error('Failed to send interest')
@@ -191,6 +177,16 @@ export default function ProfileDetailPage() {
 
   const [avBg, avColor] = getAvBg(profile.name)
   const communityLabel = COMMUNITY_LABELS[profile.community] || profile.community?.replace(/_/g, ' ') || 'Community'
+  const insight = computeMatchInsight(myProfile, profile)
+
+  function handleShareBiodata() {
+    const text = formatWhatsAppBiodata(profile, window.location.href, lang)
+    if (navigator.share) {
+      navigator.share({ title: profile.name, text }).catch(() => {})
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#fffaf6]">
@@ -299,11 +295,52 @@ export default function ProfileDetailPage() {
         </div>
 
         {/* MAIN CONTENT */}
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 pb-16">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 pb-24 md:pb-16">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
             {/* LEFT */}
             <div className="lg:col-span-2 space-y-5">
+
+              {/* Cultural Compatibility & Gotra Check */}
+              <div className="bg-gradient-to-r from-[#fff8f1] to-amber-50/70 rounded-2xl border border-orange-200/80 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-[#7c2d12] text-white flex flex-col items-center justify-center flex-shrink-0">
+                    <span className="text-sm font-black leading-none">{insight.score}%</span>
+                    <span className="text-[9px] text-orange-200 uppercase mt-0.5">{t('Match', 'मिलान')}</span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-[#431407]">{t('Compatibility & Gotra Check', 'गोत्र व तालमेल जाँच')}</p>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {insight.sameCommunity && (
+                        <span className="text-[10px] bg-white border border-orange-200 text-orange-700 px-2 py-0.5 rounded-full font-semibold">
+                          ✓ {t('Same Samaj', 'समान समाज')}
+                        </span>
+                      )}
+                      {insight.gotraSafe === true && (
+                        <span className="text-[10px] bg-emerald-50 border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-full font-semibold">
+                          ✓ {t('Gotra Safe', 'गोत्र भिन्न (सुरक्षित)')}
+                        </span>
+                      )}
+                      {insight.gotraSafe === false && (
+                        <span className="text-[10px] bg-amber-100 border border-amber-300 text-amber-800 px-2 py-0.5 rounded-full font-semibold">
+                          ⚠ {t('Same Gotra', 'समान गोत्र')}
+                        </span>
+                      )}
+                      {insight.sameCity && (
+                        <span className="text-[10px] bg-white border border-orange-200 text-stone-600 px-2 py-0.5 rounded-full font-semibold">
+                          📍 {t('Same City', 'एक ही शहर')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={handleShareBiodata}
+                  className="flex items-center gap-1.5 bg-white hover:bg-orange-50 border border-orange-200 text-[#9a3412] text-xs font-bold px-3.5 py-2 rounded-xl transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> {t('Share Biodata', 'बायोडाटा भेजें')}
+                </button>
+              </div>
 
               {isMutualMatch && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3">
@@ -584,7 +621,9 @@ export default function ProfileDetailPage() {
         </div>
       )}
 
-      <Footer />
+      <div className="hidden md:block">
+        <Footer />
+      </div>
     </div>
   )
 }

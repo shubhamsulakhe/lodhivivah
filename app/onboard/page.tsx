@@ -3,9 +3,10 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import Logo from '@/components/Logo'
+import { useLang } from '@/components/LanguageProvider'
 import {
   ArrowRight, ArrowLeft, Check, Loader2,
-  Camera, X, Plus
+  Camera, X, Plus, Languages
 } from 'lucide-react'
 import { STATES, EDUCATION, OCCUPATION, GOTRA, HEIGHTS } from '@/lib/utils'
 import toast from 'react-hot-toast'
@@ -36,6 +37,7 @@ const STEPS: { id:StepId; label:string; hindi:string; required:boolean }[] = [
 
 export default function OnboardPage() {
   const router = useRouter()
+  const { lang, toggleLang, t } = useLang()
   const [stepIdx, setStepIdx]     = useState(0)
   const [saving, setSaving]       = useState(false)
   const [profileId, setProfileId] = useState<string|null>(null)
@@ -44,6 +46,7 @@ export default function OnboardPage() {
   const [authUserId, setAuthUserId] = useState<string|null>(null)
   const [userName, setUserName]   = useState('')
   const [isExisting, setIsExisting] = useState(false)
+  const [createdFor, setCreatedFor] = useState<'self' | 'son' | 'daughter' | 'relative'>('self')
 
   const [form, setForm] = useState({
     community:     '',
@@ -276,12 +279,20 @@ export default function OnboardPage() {
     <div className="min-h-screen bg-[#fffaf6]">
 
       {/* Top bar */}
-      <div className="sticky top-0 z-50 bg-white border-b border-orange-100 shadow-sm">
-        <div className="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
+      <div className="sticky top-0 z-50 bg-white/95 backdrop-blur-xl border-b border-orange-100 shadow-sm">
+        <div className="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
           <Logo size="sm"/>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="w-24 h-1.5 bg-stone-100 rounded-full overflow-hidden">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg border border-orange-200 bg-orange-50/60 text-[#7c2d12] text-[11px] font-bold"
+            >
+              <Languages className="w-3 h-3 text-[#c2410c]" />
+              <span>{lang === 'hi' ? 'EN' : 'हिंदी'}</span>
+            </button>
+            <div className="flex items-center gap-1.5">
+              <div className="w-16 sm:w-24 h-1.5 bg-stone-100 rounded-full overflow-hidden">
                 <div className="h-full bg-gradient-to-r from-[#c2410c] to-orange-400 rounded-full transition-all duration-500"
                   style={{ width:`${Math.max(progress, 5)}%` }}/>
               </div>
@@ -290,7 +301,7 @@ export default function OnboardPage() {
             <button onClick={handleSkipAll} disabled={saving}
               className="text-xs text-stone-400 hover:text-stone-600 font-medium transition-colors
                          disabled:opacity-50">
-              {saving ? 'Saving…' : 'Save & exit'}
+              {saving ? t('Saving…', 'सेव…') : t('Exit', 'बाद में')}
             </button>
           </div>
         </div>
@@ -366,9 +377,40 @@ export default function OnboardPage() {
           {/* STEP 1: COMMUNITY */}
           {currentStep.id === 'community' && (
             <div className="space-y-5">
+              {/* Parent / Self selector */}
+              <div>
+                <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide block mb-2.5">
+                  {t('Creating profile for', 'प्रोफ़ाइल किसके लिए बना रहे हैं?')}
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    { id: 'self', label: t('Self', 'स्वयं'), icon: '🙋' },
+                    { id: 'son', label: t('Son', 'पुत्र'), icon: '🤵', gender: 'male' },
+                    { id: 'daughter', label: t('Daughter', 'पुत्री'), icon: '👰', gender: 'female' },
+                    { id: 'relative', label: t('Family', 'परिवार'), icon: '👨‍👩‍👧' },
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setCreatedFor(opt.id as 'self' | 'son' | 'daughter' | 'relative')
+                        if (opt.gender) set('gender', opt.gender)
+                      }}
+                      className={`py-2.5 px-1.5 rounded-xl border-2 text-center transition-all
+                        ${createdFor === opt.id
+                          ? 'border-orange-500 bg-orange-50 text-orange-700'
+                          : 'border-stone-200 bg-white text-stone-600 hover:border-orange-300'}`}
+                    >
+                      <div className="text-lg leading-none mb-1">{opt.icon}</div>
+                      <div className="text-[11px] font-bold">{opt.label}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide block mb-3">
-                  Select Your Community · अपना समाज चुनें *
+                  {t('Select Your Community *', 'अपना समाज चुनें *')}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {COMMUNITIES.map(c => (

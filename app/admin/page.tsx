@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
+import { Notifications } from '@/lib/notifications'
 import Navbar from '@/components/Navbar'
 import {
   Check, X, Crown, Users, Clock, AlertCircle,
@@ -116,15 +117,8 @@ export default function AdminPage() {
       .update({ status: 'approved' })
       .eq('id', profile.id)
 
-    // Notify user
-    await supabase.from('notifications').insert({
-      user_id: profile.id,
-      type:    'profile_approved',
-      title:   '🎉 Profile Approved!',
-      body:    'Your profile is now live. Start browsing matches!',
-      link:    '/profiles',
-      read:    false,
-    })
+    // Notify user (in-app + phone push)
+    await Notifications.profileApproved(profile.id)
 
     toast.success(`${profile.name} approved ✅`)
     loadAll()
@@ -139,14 +133,10 @@ export default function AdminPage() {
       .update({ status: 'rejected' })
       .eq('id', profile.id)
 
-    await supabase.from('notifications').insert({
-      user_id: profile.id,
-      type:    'profile_rejected',
-      title:   '⚠️ Profile needs update',
-      body:    rejectReason || 'Please update your profile with clear photo and complete details.',
-      link:    '/profile/edit',
-      read:    false,
-    })
+    await Notifications.profileRejected(
+      profile.id,
+      rejectReason || 'Please update your profile with clear photo and complete details.'
+    )
 
     toast.success(`${profile.name} rejected`)
     setRejectReason('')
@@ -170,14 +160,7 @@ export default function AdminPage() {
       premium_until: until.toISOString(),
     }).eq('id', profile.id)
 
-    await supabase.from('notifications').insert({
-      user_id: profile.id,
-      type:    'plan_upgraded',
-      title:   '🎁 Free Silver Trial — 7 days!',
-      body:    'Enjoy unlimited interests and contact views for 7 days. Upgrade to continue.',
-      link:    '/premium',
-      read:    false,
-    })
+    await Notifications.planUpgraded(profile.id, 'Silver 7-day Trial', 1)
     toast.success(`7-day Silver trial given to ${profile.name} 🎁`)
     loadAll()
     setPlanModal(null)
@@ -192,14 +175,7 @@ export default function AdminPage() {
       premium_until: until.toISOString(),
     }).eq('id', profile.id)
 
-    await supabase.from('notifications').insert({
-      user_id: profile.id,
-      type:    'plan_upgraded',
-      title:   `✨ Upgraded to ${plan.charAt(0).toUpperCase()+plan.slice(1)}!`,
-      body:    `Your ${plan} plan is active for ${planMonths} month${planMonths>1?'s':''}. Enjoy premium features!`,
-      link:    '/profiles',
-      read:    false,
-    })
+    await Notifications.planUpgraded(profile.id, plan, planMonths)
     toast.success(`${profile.name} upgraded to ${plan} for ${planMonths} month(s) ✅`)
     loadAll()
     setPlanModal(null)

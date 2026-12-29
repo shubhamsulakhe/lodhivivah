@@ -9,6 +9,7 @@ import {
     Check, Circle, Lock
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
+import { useLang } from '@/components/LanguageProvider'
 import toast from 'react-hot-toast'
 
 interface Chat {
@@ -35,6 +36,7 @@ interface Chat {
 
 export default function ChatListPage() {
     const router = useRouter()
+    const { t } = useLang()
     const [chats, setChats] = useState<Chat[]>([])
     const [filtered, setFiltered] = useState<Chat[]>([])
     const [search, setSearch] = useState('')
@@ -157,7 +159,7 @@ if (error) {
     return (
         <div className="min-h-screen bg-stone-50">
             <Navbar />
-            <div className="max-w-2xl mx-auto px-0 sm:px-4 pt-20 pb-8">
+            <div className="max-w-2xl mx-auto px-0 sm:px-4 pt-20 pb-24 md:pb-8">
 
                 {/* Header */}
                 <div className="bg-white sm:rounded-2xl border-b sm:border border-stone-200 overflow-hidden">
@@ -166,9 +168,9 @@ if (error) {
                     <div className="px-5 pt-5 pb-4" style={{ background: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)' }}>
                         <div className="flex items-center justify-between mb-4">
                             <div>
-                                <h1 className="text-white font-bold text-xl tracking-tight">Messages</h1>
+                                <h1 className="text-white font-bold text-xl tracking-tight">{t('Messages', 'संदेश')}</h1>
                                 <p className="text-orange-100 text-xs mt-0.5">
-                                    {chats.filter(c => c.unread_count > 0).length} unread conversations
+                                    {chats.filter(c => c.unread_count > 0).length} {t('unread conversations', 'अपठित बातचीत')}
                                 </p>
                             </div>
                             <div className="flex items-center gap-2">

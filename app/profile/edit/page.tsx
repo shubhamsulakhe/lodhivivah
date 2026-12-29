@@ -126,7 +126,7 @@ export default function ProfileEditPage() {
   return (
     <div className="min-h-screen bg-[#fffaf6]">
       <Navbar />
-      <div className="pt-20 pb-16 max-w-3xl mx-auto px-4 sm:px-6">
+      <div className="pt-20 pb-24 md:pb-16 max-w-3xl mx-auto px-4 sm:px-6">
 
         {/* Header */}
         <div className="flex items-center justify-between py-6 sm:py-8">
@@ -436,7 +436,9 @@ export default function ProfileEditPage() {
           </div>
         </div>
       </div>
-      <Footer />
+      <div className="hidden md:block">
+        <Footer />
+      </div>
     </div>
   )
 }
