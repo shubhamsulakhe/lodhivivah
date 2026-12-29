@@ -122,7 +122,7 @@ function loadRazorpayScript(): Promise<boolean> {
 function PremiumContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { lang, t } = useLang()
+  const { t } = useLang()
 
   const [months, setMonths] = useState<BillingMonths>(3)
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null)
@@ -150,11 +150,9 @@ function PremiumContent() {
     loadUserPlan()
   }, [])
 
-  // Auto-open highlighted plan when coming from /profiles or upgrade nudge
   useEffect(() => {
     const requested = searchParams.get('plan')
     if (requested === 'silver' || requested === 'gold') {
-      // Highlight selection cleanly via scroll
       const el = document.getElementById(`plan-${requested}`)
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
@@ -234,7 +232,7 @@ function PremiumContent() {
           months,
           mode: 'manual_upi',
           amountInr: data.amountInr,
-          upiId: data.upiId || null,
+          upiId: data.upiId || process.env.NEXT_PUBLIC_WEDLY_UPI_ID || null,
           email: data.email || session.user.email || '',
         })
       }
@@ -245,7 +243,7 @@ function PremiumContent() {
     }
   }
 
-  async function submitManualUpgrade(requestType: 'upi' | 'trial') {
+  async function logUpgradeRequest(requestType: 'upi' | 'trial', openWhatsAppAfter = false) {
     if (!checkout) return
     const { data: { session } } = await supabase.auth.getSession()
     if (!session?.user) {
@@ -264,7 +262,7 @@ function PremiumContent() {
         body: JSON.stringify({
           plan: checkout.plan,
           months: checkout.months,
-          utr,
+          utr: utr.trim(),
           type: requestType,
         }),
       })
@@ -278,9 +276,14 @@ function PremiumContent() {
       toast.success(
         requestType === 'trial'
           ? t('7-day Silver trial requested! Admin notified 🔔', '7-दिन का Silver ट्रायल अनुरोध भेज दिया गया! 🔔')
-          : t('Upgrade request submitted! Team notified 🔔', 'अपग्रेड अनुरोध भेज दिया गया! टीम को सूचना मिल गई है 🔔'),
-        { duration: 5000 }
+          : t('Activation request logged! 🔔', 'अपग्रेड अनुरोध दर्ज हो गया! 🔔'),
+        { duration: 4000 }
       )
+
+      if (openWhatsAppAfter) {
+        const waText = `Namaste! Please activate Wedly ${checkout.plan.toUpperCase()} (${checkout.months} mo - ₹${checkout.amountInr}) for ${profileName || checkout.email}.${utr ? ` UTR: ${utr}` : ''}`
+        window.open(`https://wa.me/${WEDLY_WHATSAPP_NUMBER}?text=${encodeURIComponent(waText)}`, '_blank', 'noopener,noreferrer')
+      }
     } catch (e: any) {
       toast.error(e.message || t('Request failed', 'अनुरोध विफल रहा'))
     } finally {
@@ -298,11 +301,11 @@ function PremiumContent() {
       <div className="pt-20 pb-28 md:pb-16 px-4 sm:px-8">
 
         {/* Header */}
-        <div className="text-center max-w-2xl mx-auto pt-8 pb-6 sm:py-10">
+        <div className="text-center max-w-2xl mx-auto pt-6 pb-6 sm:py-9 animate-fade-up">
           <div className="inline-flex items-center gap-2 bg-orange-50 border border-orange-200
                           px-4 py-1.5 rounded-full mb-4">
             <Crown className="w-4 h-4 text-[#c2410c] fill-orange-400" />
-            <span className="text-xs font-bold text-[#9a3412]">{t('Wedly Membership Plans', 'Wedly प्रीमियम प्लान')}</span>
+            <span className="text-xs font-bold text-[#9a3412]">{t('Simple & Transparent Plans', 'सरल और पारदर्शी प्लान')}</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-[#431407] leading-tight mb-3"
             style={{ fontFamily: 'Georgia,serif', letterSpacing: '-1px' }}>
@@ -313,13 +316,13 @@ function PremiumContent() {
           </h1>
           <p className="text-stone-500 text-sm sm:text-base leading-relaxed max-w-md mx-auto">
             {t(
-              'Creating your profile, Gotra check, PNG biodata card & events are always free. Upgrade only when you want direct phone numbers or voice calls.',
-              'प्रोफ़ाइल बनाना, गोत्र जाँच, बायोडाटा कार्ड और सम्मेलन हमेशा मुफ्त हैं। मोबाइल नंबर या वॉइस कॉल के लिए प्लान चुनें।'
+              'Profile creation, Gotra match, PNG biodata card & events are free forever. Upgrade only for phone contacts or direct calling.',
+              'प्रोफ़ाइल, गोत्र जाँच, बायोडाटा कार्ड और सम्मेलन हमेशा मुफ्त हैं। नंबर देखने व वॉइस कॉल के लिए प्लान चुनें।'
             )}
           </p>
 
           {/* Billing cycle switcher */}
-          <div className="mt-7 inline-flex items-center bg-white border border-orange-200 rounded-2xl p-1 shadow-sm gap-1">
+          <div className="mt-6 inline-flex items-center bg-white border border-orange-200 rounded-2xl p-1 shadow-sm gap-1">
             {([1, 3, 6] as BillingMonths[]).map((m) => {
               const info = BILLING_DISCOUNTS[m]
               const active = months === m
@@ -347,7 +350,7 @@ function PremiumContent() {
         </div>
 
         {/* Plan cards */}
-        <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+        <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 animate-fade-up">
           {PLANS.map(plan => {
             const isFree = plan.id === 'free'
             const isActivePlan = currentPlan === plan.id
@@ -359,8 +362,7 @@ function PremiumContent() {
                 key={plan.id}
                 id={`plan-${plan.id}`}
                 className={`${plan.color} ${plan.dark ? '' : 'border-2'} ${plan.border}
-                            rounded-3xl overflow-hidden transition-all duration-300
-                            hover:shadow-xl md:hover:-translate-y-1 flex flex-col
+                            rounded-3xl overflow-hidden card-interactive flex flex-col
                             ${plan.highlight ? 'shadow-lg shadow-orange-100' : ''}`}
               >
                 {plan.badge && (
@@ -395,7 +397,7 @@ function PremiumContent() {
                     </span>
                   </div>
                   {!isFree && months > 1 ? (
-                    <p className={`text-[11px] mb-5 ${plan.dark ? 'text-amber-300/80' : 'text-emerald-700 font-semibold'}`}>
+                    <p className={`text-[11px] mb-5 ${plan.dark ? 'text-amber-300/85' : 'text-emerald-700 font-semibold'}`}>
                       {t(`Only ₹${monthlyEquiv}/month · Save ₹${PLAN_PRICING[plan.id][1] * months - totalInr}`, `केवल ₹${monthlyEquiv}/माह · ₹${PLAN_PRICING[plan.id][1] * months - totalInr} बचत`)}
                     </p>
                   ) : (
@@ -456,45 +458,45 @@ function PremiumContent() {
         <div className="max-w-3xl mx-auto mt-10 bg-white border border-orange-100 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-center gap-4 sm:gap-8 text-xs text-stone-600">
           <span className="flex items-center gap-1.5 font-medium">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            {t('No auto-renewal trap', 'कोई छिपा ऑटो-पे नहीं')}
+            {t('Zero auto-debit trap', 'कोई छिपा ऑटो-पे नहीं')}
           </span>
           <span className="flex items-center gap-1.5 font-medium">
             <Crown className="w-4 h-4 text-amber-500" />
-            {t('100% manual profile verification', '100% सत्यापित परिवार')}
+            {t('100% manually verified families', '100% सत्यापित परिवार')}
           </span>
           <span className="flex items-center gap-1.5 font-medium">
             <Phone className="w-4 h-4 text-[#c2410c]" />
-            {t('UPI, Card & Family Support', 'UPI व सीधी सहायता')}
+            {t('Instant UPI / WhatsApp support', 'तुरंत UPI व WhatsApp सहायता')}
           </span>
         </div>
 
         {/* FAQ strip */}
-        <div className="max-w-2xl mx-auto mt-12">
-          <h2 className="text-xl font-black text-[#431407] text-center mb-6"
+        <div className="max-w-2xl mx-auto mt-10">
+          <h2 className="text-xl font-black text-[#431407] text-center mb-5"
             style={{ fontFamily: 'Georgia,serif' }}>
             {t('Common Questions', 'सामान्य प्रश्न')}
           </h2>
           <div className="space-y-3">
             {[
               {
-                q: t('How does payment & activation work?', 'पेमेंट और प्लान चालू कैसे होता है?'),
+                q: t('How fast is my membership activated?', 'पेमेंट के बाद प्लान कितनी देर में चालू होता है?'),
                 a: t(
-                  'Choose Silver or Gold above, pick 1, 3, or 6 months, and complete payment via UPI / Razorpay or submit your transaction ID. Your plan activates immediately upon verification.',
-                  'ऊपर Silver या Gold चुनें, 1/3/6 माह की अवधि चुनें और UPI / ऑनलाइन पेमेंट पूरा करें। सत्यापन होते ही आपका प्लान चालू हो जाएगा।'
+                  'Pick Silver or Gold above, choose 1/3/6 months, and complete payment via online checkout or direct UPI / WhatsApp confirmation. Your account upgrades right after confirmation.',
+                  'ऊपर Silver या Gold और अवधि चुनकर ऑनलाइन / UPI से भुगतान करें — पुष्टि होते ही प्लान चालू हो जाता है।'
                 ),
               },
               {
-                q: t('Can I try Silver before paying?', 'क्या पहले Silver प्लान का ट्रायल मिल सकता है?'),
+                q: t('Can I try Silver free before paying?', 'क्या पहले Silver प्लान का ट्रायल मिल सकता है?'),
                 a: t(
-                  'Yes! Tap Silver above and click "Request 7-Day Free Trial" inside the checkout sheet — our team activates trials for genuine verified profiles.',
-                  'हाँ! ऊपर Silver चुनकर चेकआउट बॉक्स में "7-दिन का मुफ्त ट्रायल" का अनुरोध भेज सकते हैं।'
+                  'Yes — select Silver above and tap the 7-Day Free Trial link inside checkout to request instant trial access.',
+                  'हाँ! ऊपर Silver चुनकर नीचे "7-दिन का मुफ्त ट्रायल" लिंक पर क्लिक करें।'
                 ),
               },
               {
-                q: t('Is my contact number private?', 'क्या मेरा मोबाइल नंबर सुरक्षित रहता है?'),
+                q: t('Is my mobile number kept private?', 'क्या मेरा मोबाइल नंबर सुरक्षित रहता है?'),
                 a: t(
-                  'Yes. Your contact number is never shown publicly and can only be viewed after mutual interest acceptance by verified Silver/Gold members.',
-                  'हाँ। आपका मोबाइल नंबर सार्वजनिक नहीं दिखता — केवल दोनों पक्षों की सहमति और Silver/Gold सदस्यता पर ही दिखता है।'
+                  'Yes. Your number is never public — only verified mutual matches on Silver or Gold can unlock contact numbers.',
+                  'हाँ। आपका मोबाइल नंबर सार्वजनिक नहीं दिखता — केवल दोनों पक्षों के मैच और Silver/Gold प्लान पर ही दिखता है।'
                 ),
               },
             ].map((item, i) => (
@@ -507,23 +509,23 @@ function PremiumContent() {
         </div>
       </div>
 
-      {/* Checkout / UPI & Trial Modal */}
+      {/* Zero-Confusion 1-Step Checkout Modal */}
       {checkout && (
         <div
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setCheckout(null)}
         >
           <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-orange-100 shadow-2xl overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-orange-100 shadow-2xl overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))] animate-fade-up"
             onClick={e => e.stopPropagation()}
           >
             <div className="bg-gradient-to-r from-[#5c1d0c] to-[#c2410c] px-5 py-4 flex items-center justify-between text-white">
               <div>
-                <p className="text-xs text-orange-200 font-semibold uppercase tracking-wide">
-                  {t('Wedly Membership', 'Wedly प्रीमियम')}
+                <p className="text-[11px] text-orange-200 font-bold uppercase tracking-wider">
+                  {t('1-Step Activation', 'सरल 1-स्टेप अपग्रेड')}
                 </p>
                 <h3 className="text-lg font-black" style={{ fontFamily: 'Georgia,serif' }}>
-                  {checkout.plan.toUpperCase()} · {checkout.months} {t('Month(s)', 'माह')} — ₹{checkout.amountInr}
+                  {checkout.plan.toUpperCase()} · {checkout.months} {t('Mo', 'माह')} — ₹{checkout.amountInr}
                 </h3>
               </div>
               <button
@@ -537,85 +539,111 @@ function PremiumContent() {
             </div>
 
             <div className="p-5 space-y-4">
-              {checkout.upiId && (
-                <div className="bg-[#fffaf6] border border-orange-200 rounded-2xl p-4 space-y-2.5">
-                  <p className="text-xs font-bold text-[#431407]">{t('Pay directly via UPI (₹0 fee)', 'UPI से सीधा भुगतान करें')}</p>
-                  <div className="flex items-center justify-between bg-white border border-orange-100 rounded-xl px-3 py-2">
-                    <span className="text-xs font-mono font-semibold text-stone-800 truncate">{checkout.upiId}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(checkout.upiId!)
-                        toast.success(t('UPI ID copied!', 'UPI ID कॉपी हो गई!'))
-                      }}
-                      className="text-xs font-bold text-[#c2410c] flex items-center gap-1 flex-shrink-0"
-                    >
-                      <Copy className="w-3.5 h-3.5" /> {t('Copy', 'कॉपी')}
-                    </button>
+              {checkout.upiId ? (
+                /* Direct UPI Path (when UPI ID configured, zero gateway fee) */
+                <>
+                  <div className="bg-[#fffaf6] border border-orange-200 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#431407]">{t('Step 1: Pay via any UPI App', 'स्टेप 1: UPI ऐप से भुगतान करें')}</span>
+                      <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">0% fee</span>
+                    </div>
+                    {upiDeepLink && (
+                      <a
+                        href={upiDeepLink}
+                        className="flex items-center justify-center gap-2 w-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-sm font-bold py-3 rounded-xl transition-colors shadow-sm"
+                      >
+                        <ExternalLink className="w-4 h-4" /> {t(`Pay ₹${checkout.amountInr} Now`, `₹${checkout.amountInr} अभी भुगतान करें`)}
+                      </a>
+                    )}
+                    <div className="flex items-center justify-between bg-white border border-orange-100 rounded-xl px-3 py-2">
+                      <span className="text-xs font-mono font-semibold text-stone-700 truncate">{checkout.upiId}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(checkout.upiId!)
+                          toast.success(t('UPI ID copied!', 'UPI ID कॉपी हो गई!'))
+                        }}
+                        className="text-xs font-bold text-[#c2410c] flex items-center gap-1 flex-shrink-0"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> {t('Copy', 'कॉपी')}
+                      </button>
+                    </div>
                   </div>
-                  {upiDeepLink && (
-                    <a
-                      href={upiDeepLink}
-                      className="flex items-center justify-center gap-2 w-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-bold py-2.5 rounded-xl transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> {t(`Pay ₹${checkout.amountInr} with UPI App`, `UPI ऐप से ₹${checkout.amountInr} भरें`)}
-                    </a>
-                  )}
-                </div>
-              )}
 
-              <div>
-                <label className="block text-xs font-bold text-stone-600 mb-1.5">
-                  {t('UPI / Transaction Reference (Optional if paying on WhatsApp)', 'UPI ट्रांज़ैक्शन नंबर / UTR (वैकल्पिक)')}
-                </label>
-                <input
-                  value={utr}
-                  onChange={e => setUtr(e.target.value)}
-                  placeholder={t('e.g. 432198765432', 'जैसे: 432198765432')}
-                  className="w-full bg-[#fffaf6] border border-orange-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-[#c2410c]"
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-600 mb-1.5">
+                      {t('Step 2: Enter 12-digit UPI Ref / UTR', 'स्टेप 2: UPI ट्रांज़ैक्शन नंबर (UTR) लिखें')}
+                    </label>
+                    <input
+                      value={utr}
+                      onChange={e => setUtr(e.target.value)}
+                      placeholder={t('e.g. 432198765432', 'जैसे: 432198765432')}
+                      className="w-full bg-[#fffaf6] border border-orange-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-[#c2410c]"
+                    />
+                  </div>
 
-              {requestSent && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800 font-medium">
-                  ✅ {t('Request logged! You can also send a quick message on WhatsApp below for instant activation.', 'अनुरोध दर्ज हो गया! तुरंत सक्रिय करने के लिए नीचे WhatsApp पर भी संदेश भेज सकते हैं।')}
-                </div>
-              )}
-
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => submitManualUpgrade('upi')}
-                  disabled={submittingRequest}
-                  className="w-full bg-[#c2410c] hover:bg-[#9a3412] text-white font-bold text-sm py-3 rounded-2xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  {submittingRequest && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {t('Notify Team & Request Activation', 'एक्टिवेशन के लिए अनुरोध भेजें')}
-                </button>
-
-                <a
-                  href={`https://wa.me/${WEDLY_WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                    `Namaste! I want to activate Wedly ${checkout.plan.toUpperCase()} (${checkout.months} month(s) - ₹${checkout.amountInr}). Account: ${checkout.email || profileName}${utr ? ` | UTR: ${utr}` : ''}`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3 rounded-2xl transition-colors flex items-center justify-center gap-2"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  {t('Complete / Confirm on WhatsApp', 'WhatsApp पर भुगतान व पुष्टि करें')}
-                </a>
-
-                {checkout.plan === 'silver' && (
                   <button
                     type="button"
-                    onClick={() => submitManualUpgrade('trial')}
+                    onClick={() => logUpgradeRequest('upi', false)}
                     disabled={submittingRequest}
-                    className="w-full bg-orange-50 hover:bg-orange-100 text-[#9a3412] border border-orange-200 font-bold text-xs py-2.5 rounded-xl transition-colors"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3.5 rounded-2xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   >
-                    🎁 {t('Want to test first? Request 7-Day Free Silver Trial', 'पहले जांचना चाहते हैं? 7-दिन का मुफ्त ट्रायल मांगें')}
+                    {submittingRequest && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {t("I've Paid — Activate Plan", 'भुगतान पूरा — प्लान सक्रिय करें')}
                   </button>
-                )}
-              </div>
+                </>
+              ) : (
+                /* Single Clear Primary Action Path (Zero confusion before payment gateway keys are added) */
+                <div className="space-y-4">
+                  <div className="bg-[#fffaf6] border border-orange-100 rounded-2xl p-4 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-stone-600">
+                      <span>{t('Selected Plan', 'चुना गया प्लान')}</span>
+                      <span className="font-bold text-[#431407]">{checkout.plan.toUpperCase()} ({checkout.months} {t('mo', 'माह')})</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-stone-600">
+                      <span>{t('Payable Amount', 'कुल राशि')}</span>
+                      <span className="font-black text-base text-[#c2410c]">₹{checkout.amountInr}</span>
+                    </div>
+                    <p className="text-[11px] text-stone-500 pt-2 border-t border-orange-100/70">
+                      {t(
+                        'Tap below to receive our instant UPI QR on WhatsApp and get your account upgraded in minutes.',
+                        'नीचे क्लिक करें — आपको WhatsApp पर तुरंत UPI QR मिलेगा और कुछ ही मिनटों में प्लान सक्रिय हो जाएगा।'
+                      )}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => logUpgradeRequest('upi', true)}
+                    disabled={submittingRequest}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3.5 rounded-2xl transition-colors flex items-center justify-center gap-2 shadow-md shadow-emerald-200/70 disabled:opacity-60"
+                  >
+                    {submittingRequest ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <MessageCircle className="w-4 h-4" />
+                    )}
+                    {t(`Pay ₹${checkout.amountInr} & Activate on WhatsApp →`, `₹${checkout.amountInr} भरें व WhatsApp पर चालू करें →`)}
+                  </button>
+                </div>
+              )}
+
+              {requestSent && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800 font-semibold text-center">
+                  ✅ {t('Request logged! Our team activates verified upgrades right away.', 'अनुरोध दर्ज हो गया! टीम जल्द ही आपका प्लान सक्रिय कर देगी।')}
+                </div>
+              )}
+
+              {checkout.plan === 'silver' && (
+                <button
+                  type="button"
+                  onClick={() => logUpgradeRequest('trial', false)}
+                  disabled={submittingRequest}
+                  className="w-full text-center text-xs font-bold text-[#9a3412] hover:text-[#c2410c] py-1.5 transition-colors disabled:opacity-50"
+                >
+                  🎁 {t('Not sure yet? Request 7-Day Free Silver Trial →', 'पहले जांचना है? 7-दिन का मुफ्त ट्रायल मांगें →')}
+                </button>
+              )}
             </div>
           </div>
         </div>

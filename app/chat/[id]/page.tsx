@@ -56,6 +56,8 @@ export default function ChatPage() {
     const [showMenu, setShowMenu] = useState(false)
     const [showProfile, setShowProfile] = useState(false)
     const [isBlocked, setIsBlocked] = useState(false)
+    const [confirmAction, setConfirmAction] = useState<'unmatch' | 'block' | null>(null)
+    const [actionBusy, setActionBusy] = useState(false)
 
     const bottomRef = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLInputElement>(null)
@@ -321,29 +323,40 @@ export default function ChatPage() {
         inputRef.current?.focus()
     }
 
-    async function handleUnmatch() {
-        if (!confirm(t(
-            `Unmatch with ${otherProfile?.name}? This will delete the chat permanently.`,
-            `${otherProfile?.name} से अनमैच करें? इससे यह चैट स्थायी रूप से हट जाएगी।`
-        ))) return
-        await supabase.from('chats').delete().eq('id', chatId)
-        await supabase.from('interests').delete()
-            .or(`and(sender_id.eq.${myProfile.id},receiver_id.eq.${otherProfile?.id}),and(sender_id.eq.${otherProfile?.id},receiver_id.eq.${myProfile.id})`)
-        toast.success(t('Unmatched', 'अनमैच किया गया'))
-        router.push('/chat')
-    }
-
-    async function handleBlock() {
-        if (!confirm(t(
-            `Block ${otherProfile?.name}? They won't be able to contact you.`,
-            `${otherProfile?.name} को ब्लॉक करें? वे आपसे संपर्क नहीं कर पाएंगे।`
-        ))) return
-        await supabase.from('blocks').insert({ blocker_id: myProfile.id, blocked_id: otherProfile?.id })
-        await supabase.from('chats').delete().eq('id', chatId)
-        await supabase.from('interests').delete()
-            .or(`and(sender_id.eq.${myProfile.id},receiver_id.eq.${otherProfile?.id}),and(sender_id.eq.${otherProfile?.id},receiver_id.eq.${myProfile.id})`)
-        toast.success(t(`${otherProfile?.name} blocked`, `${otherProfile?.name} ब्लॉक किए गए`))
-        router.push('/chat')
+    async function executeChatAction() {
+        if (!confirmAction || actionBusy) return
+        const isBlock = confirmAction === 'block'
+        setActionBusy(true)
+        try {
+            const { data: { session } } = await supabase.auth.getSession()
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+            if (session?.access_token) {
+                headers.Authorization = `Bearer ${session.access_token}`
+            }
+            const res = await fetch('/api/chat/unmatch', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ chatId, block: isBlock }),
+            })
+            const payload = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                toast.error(payload?.error || t('Could not update match. Please try again.', 'प्रक्रिया पूरी नहीं हो सकी। पुनः प्रयास करें।'))
+                return
+            }
+            window.dispatchEvent(new CustomEvent('wedly:unread-sync', { detail: { chatId } }))
+            toast.success(
+                isBlock
+                    ? t(`${otherProfile?.name || 'Member'} blocked`, `${otherProfile?.name || 'सदस्य'} को ब्लॉक किया गया`)
+                    : t('Unmatched successfully', 'सफलतापूर्वक अनमैच किया गया')
+            )
+            setConfirmAction(null)
+            router.replace('/chat')
+            router.refresh()
+        } catch {
+            toast.error(t('Network error. Please try again.', 'नेटवर्क त्रुटि। पुनः प्रयास करें।'))
+        } finally {
+            setActionBusy(false)
+        }
     }
 
     function formatTime(ts: string) {
@@ -463,12 +476,12 @@ export default function ChatPage() {
                                         {t('View profile', 'प्रोफाइल देखें')}
                                     </button>
                                     <div className="h-px bg-stone-100 mx-3" />
-                                    <button onClick={() => { handleUnmatch(); setShowMenu(false) }}
+                                    <button onClick={() => { setConfirmAction('unmatch'); setShowMenu(false) }}
                                         className="w-full flex items-center gap-3 px-4 py-3 text-sm
                                  text-orange-600 hover:bg-orange-50 transition-colors text-left">
                                         <HeartOff className="w-4 h-4" /> {t('Unmatch', 'अनमैच करें')}
                                     </button>
-                                    <button onClick={() => { handleBlock(); setShowMenu(false) }}
+                                    <button onClick={() => { setConfirmAction('block'); setShowMenu(false) }}
                                         className="w-full flex items-center gap-3 px-4 py-3 text-sm
                                  text-red-600 hover:bg-red-50 transition-colors text-left">
                                         <UserX className="w-4 h-4" /> {t('Block and report', 'ब्लॉक व रिपोर्ट')}
@@ -718,6 +731,59 @@ export default function ChatPage() {
                                     className="flex-1 py-3 bg-[#c2410c] text-white text-sm font-semibold
                              rounded-xl hover:bg-[#9a3412] transition-colors">
                                     {t('Continue chat →', 'चैट जारी रखें →')}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* UNMATCH / BLOCK CONFIRMATION MODAL */}
+            {confirmAction && (
+                <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4"
+                    onClick={() => !actionBusy && setConfirmAction(null)}>
+                    <div className="bg-white rounded-3xl w-full max-w-sm border border-orange-100 shadow-2xl overflow-hidden animate-fade-up"
+                        onClick={e => e.stopPropagation()}>
+                        <div className={`h-1.5 ${confirmAction === 'block' ? 'bg-red-500' : 'bg-[#c2410c]'}`} />
+                        <div className="p-6">
+                            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4
+                                ${confirmAction === 'block' ? 'bg-red-50 text-red-600' : 'bg-orange-50 text-[#c2410c]'}`}>
+                                {confirmAction === 'block' ? <UserX className="w-6 h-6" /> : <HeartOff className="w-6 h-6" />}
+                            </div>
+                            <h3 className="text-lg font-black text-[#431407] mb-1.5" style={{ fontFamily: 'Georgia,serif' }}>
+                                {confirmAction === 'block'
+                                    ? t(`Block ${otherProfile?.name || 'member'}?`, `${otherProfile?.name || 'सदस्य'} को ब्लॉक करें?`)
+                                    : t(`Unmatch ${otherProfile?.name || 'member'}?`, `${otherProfile?.name || 'सदस्य'} से अनमैच करें?`)}
+                            </h3>
+                            <p className="text-xs text-stone-500 leading-relaxed mb-5">
+                                {confirmAction === 'block'
+                                    ? t(
+                                        'This will delete your conversation, remove the match, and prevent them from contacting you again.',
+                                        'इससे आपकी चैट और मैच स्थायी रूप से हट जाएंगे और वे आपसे दोबारा संपर्क नहीं कर पाएंगे।'
+                                    )
+                                    : t(
+                                        'This will permanently remove your match and conversation history for both sides.',
+                                        'इससे आप दोनों के बीच का मैच और चैट इतिहास स्थायी रूप से हट जाएगा।'
+                                    )}
+                            </p>
+                            <div className="flex gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() => setConfirmAction(null)}
+                                    className="flex-1 py-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-bold transition-colors disabled:opacity-50"
+                                >
+                                    {t('Cancel', 'रद्द करें')}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={executeChatAction}
+                                    className={`flex-1 py-3 rounded-xl text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60
+                                        ${confirmAction === 'block' ? 'bg-red-600 hover:bg-red-700' : 'bg-[#c2410c] hover:bg-[#9a3412]'}`}
+                                >
+                                    {actionBusy && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                                    {confirmAction === 'block' ? t('Block', 'ब्लॉक करें') : t('Unmatch', 'अनमैच करें')}
                                 </button>
                             </div>
                         </div>
