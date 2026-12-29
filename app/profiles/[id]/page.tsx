@@ -9,8 +9,8 @@ import Link from 'next/link'
 import {
   Heart, MessageCircle, Phone, Crown, Shield,
   MapPin, Briefcase, GraduationCap, Users, Check,
-  ChevronLeft, Flag, Share2, CheckCheck,
-  Calendar, Home, Star
+  ChevronLeft, ChevronRight, Flag, Share2, CheckCheck,
+  Calendar, Home, Star, Download, X, ZoomIn
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import { Notifications } from '@/lib/notifications'
@@ -48,6 +48,9 @@ export default function ProfileDetailPage() {
   const [showReport, setShowReport] = useState(false)
   const [showContact, setShowContact] = useState(false)
   const [imgError, setImgError] = useState(false)
+  const [gallery, setGallery] = useState<string[]>([])
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
 
   useEffect(() => { loadAll() }, [profileId])
 
@@ -64,6 +67,21 @@ export default function ProfileDetailPage() {
       .from('profiles').select('*').eq('id', profileId).single()
     if (!prof) { router.push('/profiles'); return }
     setProfile(prof)
+
+    const { data: photoRows } = await supabase
+      .from('profile_photos')
+      .select('photo_url, is_primary, sort_order')
+      .eq('profile_id', prof.id)
+      .order('is_primary', { ascending: false })
+      .order('sort_order', { ascending: true })
+
+    const mergedUrls = Array.from(new Set([
+      ...(photoRows?.map(p => p.photo_url) || []),
+      ...(prof.photo_url ? [prof.photo_url] : []),
+    ].filter(Boolean)))
+    setGallery(mergedUrls)
+    setActivePhotoIdx(0)
+    setImgError(false)
 
     // Block direct access to admin profile
     if (prof.user_id === process.env.NEXT_PUBLIC_ADMIN_USER_ID) {
@@ -131,7 +149,7 @@ export default function ProfileDetailPage() {
         read: false,
       })
     } catch (_) { }
-    toast.success('Report submitted. We will review within 24 hours.')
+    toast.success(t('Report submitted. We will review within 24 hours.', 'रिपोर्ट दर्ज हो गई। हमारी टीम 24 घंटे में जाँच करेगी।'))
     setShowReport(false)
   }
 
@@ -158,7 +176,7 @@ export default function ProfileDetailPage() {
     <div className="min-h-screen bg-[#fffaf6] flex items-center justify-center">
       <div className="text-center">
         <div className="w-10 h-10 border-2 border-orange-200 border-t-orange-500 rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-stone-400 text-sm">Loading profile…</p>
+        <p className="text-stone-400 text-sm">{t('Loading profile…', 'प्रोफाइल लोड हो रही है…')}</p>
       </div>
     </div>
   )
@@ -167,9 +185,9 @@ export default function ProfileDetailPage() {
     <div className="min-h-screen bg-[#fffaf6] flex items-center justify-center">
       <div className="text-center">
         <div className="text-5xl mb-4">🔍</div>
-        <p className="font-semibold text-stone-700 mb-4">Profile not found</p>
+        <p className="font-semibold text-stone-700 mb-4">{t('Profile not found', 'प्रोफाइल नहीं मिली')}</p>
         <Link href="/profiles" className="text-orange-600 font-semibold hover:underline">
-          Browse profiles →
+          {t('Browse profiles →', 'सभी प्रोफाइल देखें →')}
         </Link>
       </div>
     </div>
@@ -178,6 +196,7 @@ export default function ProfileDetailPage() {
   const [avBg, avColor] = getAvBg(profile.name)
   const communityLabel = COMMUNITY_LABELS[profile.community] || profile.community?.replace(/_/g, ' ') || 'Community'
   const insight = computeMatchInsight(myProfile, profile)
+  const activePhotoUrl = gallery[activePhotoIdx] || profile.photo_url
 
   function handleShareBiodata() {
     const text = formatWhatsAppBiodata(profile, window.location.href, lang)
@@ -205,7 +224,7 @@ export default function ProfileDetailPage() {
                 className="flex items-center gap-2 bg-white/20 backdrop-blur-sm text-white
                            text-sm font-medium px-3 py-2 rounded-xl border border-white/20
                            hover:bg-white/30 transition-colors">
-                <ChevronLeft className="w-4 h-4" /> Back
+                <ChevronLeft className="w-4 h-4" /> {t('Back', 'वापस')}
               </button>
             </div>
             <div className="absolute top-4 right-4 sm:top-6 sm:right-6 flex items-center gap-2">
@@ -215,7 +234,7 @@ export default function ProfileDetailPage() {
                     navigator.share({ title: profile.name, url: window.location.href })
                   } else {
                     navigator.clipboard.writeText(window.location.href)
-                    toast.success('Link copied!')
+                    toast.success(t('Link copied!', 'लिंक कॉपी हो गया!'))
                   }
                 }}
                 className="w-9 h-9 bg-white/20 backdrop-blur-sm rounded-xl flex items-center
@@ -231,13 +250,25 @@ export default function ProfileDetailPage() {
           </div>
 
           <div className="max-w-3xl mx-auto px-4 sm:px-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4 -mt-16 sm:-mt-20 mb-5 relative z-10">
+            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4 -mt-16 sm:-mt-20 mb-4 relative z-10">
               <div className="relative flex-shrink-0">
-                {profile.photo_url && !imgError ? (
-                  <img src={profile.photo_url} onError={() => setImgError(true)}
-                    className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl sm:rounded-3xl object-cover
-                               border-4 border-white shadow-xl"
-                    alt={profile.name} />
+                {activePhotoUrl && !imgError ? (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    className="relative group block focus:outline-none"
+                    aria-label={t('Zoom photo', 'फोटो बड़ा करें')}
+                  >
+                    <img src={activePhotoUrl} onError={() => setImgError(true)}
+                      className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl sm:rounded-3xl object-cover
+                                 border-4 border-white shadow-xl"
+                      alt={profile.name} />
+                    <span className="absolute top-2 left-2 bg-black/55 text-white text-[10px] font-bold
+                                     px-2 py-0.5 rounded-lg flex items-center gap-1 opacity-90 group-hover:opacity-100">
+                      <ZoomIn className="w-3 h-3" />
+                      {gallery.length > 1 ? `${activePhotoIdx + 1}/${gallery.length}` : t('View', 'देखें')}
+                    </span>
+                  </button>
                 ) : (
                   <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl sm:rounded-3xl
                                   border-4 border-white shadow-xl flex items-center justify-center
@@ -273,7 +304,7 @@ export default function ProfileDetailPage() {
                   {profile.date_of_birth && (
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-stone-400" />
-                      {getAge(profile.date_of_birth)} years
+                      {getAge(profile.date_of_birth)} {t('years', 'वर्ष')}
                     </span>
                   )}
                   {(profile.city || profile.state) && (
@@ -291,6 +322,25 @@ export default function ProfileDetailPage() {
                 </div>
               </div>
             </div>
+
+            {/* Thumbnail switcher when profile has multiple gallery photos */}
+            {gallery.length > 1 && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4 hide-scrollbar">
+                {gallery.map((url, idx) => (
+                  <button
+                    key={`${url}-${idx}`}
+                    type="button"
+                    onClick={() => { setActivePhotoIdx(idx); setImgError(false) }}
+                    className={`relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 border-2 transition-all
+                      ${activePhotoIdx === idx
+                        ? 'border-[#c2410c] ring-2 ring-orange-200'
+                        : 'border-orange-100 opacity-75 hover:opacity-100'}`}
+                  >
+                    <img src={url} alt={`${profile.name} ${idx + 1}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -334,12 +384,21 @@ export default function ProfileDetailPage() {
                     </div>
                   </div>
                 </div>
-                <button
-                  onClick={handleShareBiodata}
-                  className="flex items-center gap-1.5 bg-white hover:bg-orange-50 border border-orange-200 text-[#9a3412] text-xs font-bold px-3.5 py-2 rounded-xl transition-colors"
-                >
-                  <Share2 className="w-3.5 h-3.5" /> {t('Share Biodata', 'बायोडाटा भेजें')}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleShareBiodata}
+                    className="flex items-center gap-1.5 bg-white hover:bg-orange-50 border border-orange-200 text-[#9a3412] text-xs font-bold px-3.5 py-2 rounded-xl transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5" /> {t('Share Biodata', 'बायोडाटा भेजें')}
+                  </button>
+                  <a
+                    href={`/api/biodata-card/${profile.id}`}
+                    download={`wedly-biodata-${(profile.name || 'profile').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`}
+                    className="flex items-center gap-1.5 bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-bold px-3.5 py-2 rounded-xl transition-colors shadow-sm"
+                  >
+                    <Download className="w-3.5 h-3.5" /> {t('Download Card', 'बायोडाटा कार्ड')}
+                  </a>
+                </div>
               </div>
 
               {isMutualMatch && (
@@ -348,14 +407,14 @@ export default function ProfileDetailPage() {
                     <CheckCheck className="w-5 h-5 text-emerald-600" />
                   </div>
                   <div className="flex-1">
-                    <p className="font-bold text-emerald-800 text-sm">You matched! 🎉</p>
-                    <p className="text-emerald-600 text-xs">You both accepted each other's interest</p>
+                    <p className="font-bold text-emerald-800 text-sm">{t('You matched! 🎉', 'आपका रिश्ता तय हुआ! 🎉')}</p>
+                    <p className="text-emerald-600 text-xs">{t("You both accepted each other's interest", 'आप दोनों ने एक-दूसरे का प्रस्ताव स्वीकार किया')}</p>
                   </div>
                   {chatId && (
                     <Link href={`/chat/${chatId}`}
                       className="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600
                                  text-white text-xs font-bold px-3 py-2 rounded-xl transition-colors flex-shrink-0">
-                      <MessageCircle className="w-3.5 h-3.5" /> Chat
+                      <MessageCircle className="w-3.5 h-3.5" /> {t('Chat', 'चैट करें')}
                     </Link>
                   )}
                 </div>
@@ -364,8 +423,7 @@ export default function ProfileDetailPage() {
               {profile.about_me && (
                 <div className="bg-white rounded-2xl border border-orange-100 p-5 sm:p-6">
                   <h2 className="font-bold text-stone-900 text-sm mb-3 flex items-center gap-2">
-                    <Star className="w-4 h-4 text-orange-500 fill-orange-400" /> About
-                    <span className="text-orange-500 text-xs font-normal">· अपने बारे में</span>
+                    <Star className="w-4 h-4 text-orange-500 fill-orange-400" /> {t('About', 'अपने बारे में')}
                   </h2>
                   <p className="text-stone-500 text-sm leading-relaxed">{profile.about_me}</p>
                 </div>
@@ -373,13 +431,12 @@ export default function ProfileDetailPage() {
 
               <div className="bg-white rounded-2xl border border-orange-100 p-5 sm:p-6">
                 <h2 className="font-bold text-stone-900 text-sm mb-4 flex items-center gap-2">
-                  <Users className="w-4 h-4 text-orange-500" /> Personal Details
-                  <span className="text-orange-500 text-xs font-normal">· व्यक्तिगत जानकारी</span>
+                  <Users className="w-4 h-4 text-orange-500" /> {t('Personal Details', 'व्यक्तिगत जानकारी')}
                 </h2>
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    { icon: Calendar, label: 'Age', hindi: 'उम्र', val: profile.date_of_birth ? `${getAge(profile.date_of_birth)} years` : null },
-                    { icon: Users, label: 'Gender', hindi: 'लिंग', val: profile.gender === 'male' ? 'Male · पुरुष' : 'Female · महिला' },
+                    { icon: Calendar, label: 'Age', hindi: 'उम्र', val: profile.date_of_birth ? `${getAge(profile.date_of_birth)} ${t('years', 'वर्ष')}` : null },
+                    { icon: Users, label: 'Gender', hindi: 'लिंग', val: profile.gender === 'male' ? t('Male', 'पुरुष') : t('Female', 'महिला') },
                     { icon: Home, label: 'Height', hindi: 'ऊंचाई', val: profile.height_cm ? `${profile.height_cm} cm` : null },
                     { icon: Heart, label: 'Marital', hindi: 'विवाह स्थिति', val: profile.marital_status?.replace(/_/g, ' ') },
                     { icon: Star, label: 'Complexion', hindi: 'रंग', val: profile.complexion },
@@ -388,10 +445,10 @@ export default function ProfileDetailPage() {
                     <div key={row.label} className="bg-[#fffaf6] rounded-xl p-3 border border-orange-50">
                       <div className="flex items-center gap-1.5 mb-1">
                         <row.icon className="w-3 h-3 text-orange-400" />
-                        <span className="text-[10px] text-stone-400 font-medium uppercase tracking-wide">{row.label}</span>
+                        <span className="text-[10px] text-stone-400 font-medium uppercase tracking-wide">{t(row.label, row.hindi)}</span>
                       </div>
                       <div className="text-sm font-semibold text-stone-800 capitalize">{row.val}</div>
-                      <div className="text-[9px] text-orange-400 mt-0.5">{row.hindi}</div>
+                      <div className="text-[9px] text-orange-400 mt-0.5">{lang === 'hi' ? row.label : row.hindi}</div>
                     </div>
                   ))}
                 </div>
@@ -399,8 +456,7 @@ export default function ProfileDetailPage() {
 
               <div className="bg-white rounded-2xl border border-orange-100 p-5 sm:p-6">
                 <h2 className="font-bold text-stone-900 text-sm mb-4 flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-orange-500" /> Education & Career
-                  <span className="text-orange-500 text-xs font-normal">· शिक्षा और करियर</span>
+                  <GraduationCap className="w-4 h-4 text-orange-500" /> {t('Education & Career', 'शिक्षा और करियर')}
                 </h2>
                 <div className="space-y-3">
                   {[
@@ -414,7 +470,7 @@ export default function ProfileDetailPage() {
                       </div>
                       <div className="flex-1">
                         <div className="text-[10px] text-stone-400 font-medium uppercase tracking-wide">
-                          {row.label} · {row.hindi}
+                          {t(row.label, row.hindi)}
                         </div>
                         <div className="text-sm font-semibold text-stone-800 mt-0.5">{row.val}</div>
                       </div>
@@ -425,8 +481,7 @@ export default function ProfileDetailPage() {
 
               <div className="bg-white rounded-2xl border border-orange-100 p-5 sm:p-6">
                 <h2 className="font-bold text-stone-900 text-sm mb-4 flex items-center gap-2">
-                  <Home className="w-4 h-4 text-orange-500" /> Family Details
-                  <span className="text-orange-500 text-xs font-normal">· परिवार</span>
+                  <Home className="w-4 h-4 text-orange-500" /> {t('Family Details', 'परिवार का विवरण')}
                 </h2>
                 <div className="grid grid-cols-2 gap-3">
                   {[
@@ -438,9 +493,9 @@ export default function ProfileDetailPage() {
                     { label: 'Location', hindi: 'स्थान', val: [profile.city, profile.state].filter(Boolean).join(', ') || null },
                   ].filter(r => r.val).map(row => (
                     <div key={row.label} className="bg-[#fffaf6] rounded-xl p-3 border border-orange-50">
-                      <div className="text-[10px] text-stone-400 uppercase tracking-wide mb-0.5">{row.label}</div>
+                      <div className="text-[10px] text-stone-400 uppercase tracking-wide mb-0.5">{t(row.label, row.hindi)}</div>
                       <div className="text-sm font-semibold text-stone-800 capitalize">{row.val}</div>
-                      <div className="text-[9px] text-orange-400 mt-0.5">{row.hindi}</div>
+                      <div className="text-[9px] text-orange-400 mt-0.5">{lang === 'hi' ? row.label : row.hindi}</div>
                     </div>
                   ))}
                 </div>
@@ -457,13 +512,13 @@ export default function ProfileDetailPage() {
                       {profile.name?.split(' ')[0]}
                     </div>
                     <div className="text-stone-400 text-xs mt-1">
-                      {profile.date_of_birth ? `${getAge(profile.date_of_birth)} yrs` : ''}
+                      {profile.date_of_birth ? `${getAge(profile.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
                       {profile.city ? ` · ${profile.city}` : ''}
                     </div>
                     <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
                       <span className="flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700
                                        border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
-                        <Check className="w-2.5 h-2.5" /> Verified
+                        <Check className="w-2.5 h-2.5" /> {t('Verified', 'सत्यापित')}
                       </span>
                       {communityLabel && (
                         <span className="text-[10px] bg-orange-50 text-orange-700 border border-orange-200
@@ -486,19 +541,19 @@ export default function ProfileDetailPage() {
                                        disabled:opacity-60 hover:-translate-y-0.5">
                             {sending
                               ? <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                              : <><Heart className="w-4 h-4" /> Send Interest</>}
+                              : <><Heart className="w-4 h-4" /> {t('Send Interest', 'प्रस्ताव भेजें')}</>}
                           </button>
                         ) : isMutualMatch ? (
                           <div className="w-full flex items-center justify-center gap-2
                                           bg-emerald-50 border border-emerald-200 text-emerald-700
                                           font-bold text-sm py-3 rounded-2xl cursor-default">
-                            <CheckCheck className="w-4 h-4" /> Matched! 🎉
+                            <CheckCheck className="w-4 h-4" /> {t('Matched! 🎉', 'मैच हो गया! 🎉')}
                           </div>
                         ) : iSentInterest ? (
                           <div className="w-full flex items-center justify-center gap-2
                                           bg-orange-50 border border-orange-200 text-orange-700
                                           font-bold text-sm py-3 rounded-2xl cursor-default">
-                            <Heart className="w-4 h-4 fill-orange-400" /> Interest Sent
+                            <Heart className="w-4 h-4 fill-orange-400" /> {t('Interest Sent', 'प्रस्ताव भेजा गया')}
                           </div>
                         ) : theySentInterest ? (
                           <div className="flex gap-2">
@@ -506,7 +561,7 @@ export default function ProfileDetailPage() {
                               className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-500
                                          hover:bg-emerald-600 text-white font-bold text-xs py-3
                                          rounded-xl transition-colors">
-                              <Check className="w-3.5 h-3.5" /> Accept in Dashboard
+                              <Check className="w-3.5 h-3.5" /> {t('Accept in Dashboard', 'डैशबोर्ड में स्वीकार करें')}
                             </Link>
                           </div>
                         ) : null}
@@ -517,7 +572,7 @@ export default function ProfileDetailPage() {
                             className="w-full flex items-center justify-center gap-2 bg-[#fffaf6]
                                        border border-orange-200 text-orange-700 font-bold text-sm
                                        py-3.5 rounded-2xl transition-all hover:bg-orange-50 hover:-translate-y-0.5">
-                            <MessageCircle className="w-4 h-4" /> Open Chat
+                            <MessageCircle className="w-4 h-4" /> {t('Open Chat', 'चैट खोलें')}
                           </Link>
                         )}
 
@@ -529,7 +584,7 @@ export default function ProfileDetailPage() {
                               showContact ? (
                                 <div className="p-4 bg-orange-50">
                                   <p className="text-xs font-semibold text-stone-500 mb-2 uppercase tracking-wide">
-                                    Contact Number
+                                    {t('Contact Number', 'संपर्क नंबर')}
                                   </p>
                                   <p className="text-lg font-black text-[#431407]">
                                     +91 {profile.phone}
@@ -538,14 +593,14 @@ export default function ProfileDetailPage() {
                                     className="mt-3 flex items-center justify-center gap-2 bg-[#c2410c]
                                                text-white text-xs font-bold px-4 py-2.5 rounded-xl w-full
                                                hover:bg-[#9a3412] transition-colors">
-                                    <Phone className="w-3.5 h-3.5" /> Call Now
+                                    <Phone className="w-3.5 h-3.5" /> {t('Call Now', 'अभी कॉल करें')}
                                   </a>
                                 </div>
                               ) : (
                                 <button onClick={() => setShowContact(true)}
                                   className="w-full flex items-center justify-center gap-2 p-3.5
                                              text-orange-700 font-bold text-sm hover:bg-orange-50 transition-colors">
-                                  <Phone className="w-4 h-4" /> View Contact
+                                  <Phone className="w-4 h-4" /> {t('View Contact', 'नंबर देखें')}
                                 </button>
                               )
                             ) : (
@@ -556,7 +611,7 @@ export default function ProfileDetailPage() {
                       </>
                     ) : (
                       <div className="bg-stone-50 rounded-2xl p-4 text-center border border-stone-200">
-                        <p className="text-stone-400 text-sm">This profile is blocked</p>
+                        <p className="text-stone-400 text-sm">{t('This profile is blocked', 'यह प्रोफाइल ब्लॉक है')}</p>
                       </div>
                     )}
                   </div>
@@ -567,9 +622,12 @@ export default function ProfileDetailPage() {
                 <div className="flex items-start gap-2.5">
                   <Shield className="w-4 h-4 text-orange-500 flex-shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-xs font-bold text-orange-700 mb-1">Safety First</p>
+                    <p className="text-xs font-bold text-orange-700 mb-1">{t('Safety First', 'सुरक्षा सर्वप्रथम')}</p>
                     <p className="text-[11px] text-orange-600/80 leading-relaxed">
-                      Always meet in public places. Involve your family. Never send money to someone you haven't met.
+                      {t(
+                        "Always meet in public places. Involve your family. Never send money to someone you haven't met.",
+                        'हमेशा सार्वजनिक स्थान पर मिलें और परिवार को साथ रखें। अपरिचित व्यक्ति को कभी पैसे न भेजें।'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -578,12 +636,71 @@ export default function ProfileDetailPage() {
               <button onClick={() => setShowReport(true)}
                 className="w-full flex items-center justify-center gap-2 text-stone-400
                            hover:text-red-500 text-xs font-medium transition-colors py-2">
-                <Flag className="w-3.5 h-3.5" /> Report this profile
+                <Flag className="w-3.5 h-3.5" /> {t('Report this profile', 'प्रोफाइल की रिपोर्ट करें')}
               </button>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Photo Lightbox Modal */}
+      {lightboxOpen && gallery.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(false)}
+            aria-label={t('Close preview', 'बंद करें')}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <div className="relative max-w-2xl w-full flex items-center justify-center" onClick={e => e.stopPropagation()}>
+            {gallery.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setActivePhotoIdx(i => (i - 1 + gallery.length) % gallery.length)}
+                className="absolute left-2 z-10 w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+            <img
+              src={gallery[activePhotoIdx]}
+              alt={profile.name}
+              className="max-h-[75vh] max-w-full rounded-2xl object-contain shadow-2xl"
+            />
+            {gallery.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setActivePhotoIdx(i => (i + 1) % gallery.length)}
+                className="absolute right-2 z-10 w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+
+          {gallery.length > 1 && (
+            <div className="flex items-center gap-2 mt-4" onClick={e => e.stopPropagation()}>
+              {gallery.map((url, idx) => (
+                <button
+                  key={`lb-${url}-${idx}`}
+                  type="button"
+                  onClick={() => setActivePhotoIdx(idx)}
+                  className={`w-12 h-12 rounded-xl overflow-hidden border-2 transition-all
+                    ${activePhotoIdx === idx ? 'border-orange-400 scale-105' : 'border-white/30 opacity-60 hover:opacity-100'}`}
+                >
+                  <img src={url} alt={`${profile.name} ${idx + 1}`} className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Report modal */}
       {showReport && (
@@ -592,18 +709,18 @@ export default function ProfileDetailPage() {
           onClick={() => setShowReport(false)}>
           <div className="bg-white rounded-3xl p-6 w-full max-w-sm"
             onClick={e => e.stopPropagation()}>
-            <h3 className="font-bold text-stone-900 text-base mb-1">Report Profile</h3>
+            <h3 className="font-bold text-stone-900 text-base mb-1">{t('Report Profile', 'प्रोफाइल रिपोर्ट करें')}</h3>
             <p className="text-stone-400 text-xs mb-5">
-              Select a reason. Our team reviews within 24 hours.
+              {t('Select a reason. Our team reviews within 24 hours.', 'कारण चुनें। हमारी टीम 24 घंटे में समीक्षा करती है।')}
             </p>
             <div className="space-y-2 mb-5">
               {[
-                'Fake profile / fake photo',
-                'Inappropriate content',
-                'Spam or scam',
-                'Harassment',
-                'Underage profile',
-                'Other',
+                t('Fake profile / fake photo', 'नकली प्रोफाइल या फोटो'),
+                t('Inappropriate content', 'अनुचित सामग्री'),
+                t('Spam or scam', 'स्पैम या धोखाधड़ी'),
+                t('Harassment', 'उत्पीड़न'),
+                t('Underage profile', 'नाबालिग प्रोफाइल'),
+                t('Other', 'अन्य कारण'),
               ].map(reason => (
                 <button key={reason} onClick={() => handleReport(reason)}
                   className="w-full text-left text-sm px-4 py-3 rounded-xl border border-stone-200
@@ -615,7 +732,7 @@ export default function ProfileDetailPage() {
             <button onClick={() => setShowReport(false)}
               className="w-full py-3 bg-stone-100 text-stone-600 font-semibold rounded-2xl text-sm
                          hover:bg-stone-200 transition-colors">
-              Cancel
+              {t('Cancel', 'रद्द करें')}
             </button>
           </div>
         </div>

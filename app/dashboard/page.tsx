@@ -14,7 +14,7 @@ import {
   Heart, CheckCircle, Crown, Edit,
   AlertCircle, Users, ArrowRight, Clock,
   MessageCircle, Sparkles, TrendingUp, Check, X,
-  BellRing, CalendarHeart, ShieldCheck
+  BellRing, CalendarHeart, ShieldCheck, Download
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import toast from 'react-hot-toast'
@@ -159,8 +159,8 @@ function DashboardContent() {
       <div className="pt-16 bg-gradient-to-br from-[#5c1d0c] via-[#7c2d12] to-[#9a3412] relative overflow-hidden">
         <div className="absolute inset-0 opacity-[0.07]"
           style={{ backgroundImage: 'radial-gradient(circle,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize: '22px 22px' }} />
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 relative z-10">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-7 relative z-10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 sm:gap-4">
               {profile.photo_url ? (
                 <img src={profile.photo_url}
@@ -173,9 +173,9 @@ function DashboardContent() {
                   {profile.name?.charAt(0)}
                 </div>
               )}
-              <div>
+              <div className="min-w-0">
                 <p className="text-orange-200/80 text-xs">{t('Namaste,', 'नमस्ते,')}</p>
-                <h1 className="text-white font-black text-xl sm:text-2xl" style={{ fontFamily: 'Georgia,serif' }}>
+                <h1 className="text-white font-black text-xl sm:text-2xl truncate" style={{ fontFamily: 'Georgia,serif' }}>
                   {profile.name}
                 </h1>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -200,11 +200,22 @@ function DashboardContent() {
                 </div>
               </div>
             </div>
-            <Link href="/profile/edit"
-              className="flex items-center gap-2 bg-white/15 hover:bg-white/25 text-white
-                         text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl border border-white/20 transition-colors">
-              <Edit className="w-4 h-4" /> {t('Edit Profile', 'प्रोफ़ाइल सुधारें')}
-            </Link>
+
+            <div className="flex items-center gap-2">
+              <a
+                href={`/api/biodata-card/${profile.id}`}
+                download={`${profile.name?.replace(/\s+/g, '-') || 'wedly'}-biodata.png`}
+                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white
+                           text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl border border-white/20 transition-colors"
+              >
+                <Download className="w-4 h-4" /> {t('Biodata Card', 'बायोडाटा कार्ड')}
+              </a>
+              <Link href="/profile/edit"
+                className="flex items-center gap-1.5 bg-white text-[#7c2d12] hover:bg-orange-50
+                           text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+                <Edit className="w-4 h-4" /> {t('Edit', 'सुधारें')}
+              </Link>
+            </div>
           </div>
         </div>
       </div>
@@ -237,56 +248,69 @@ function DashboardContent() {
           </div>
         )}
 
-        {/* Status Alerts */}
-        {profile.status === 'pending' && (
-          <div className="bg-yellow-50 border border-yellow-200 rounded-2xl p-4 flex items-start gap-3">
-            <Clock className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold text-stone-800 text-sm">{t('Profile Under Review', 'प्रोफ़ाइल समीक्षा में है')}</p>
-              <p className="text-stone-500 text-xs mt-0.5">
-                {t('Your profile will be reviewed within 24 hours. We will notify you once approved.', '24 घंटे के भीतर प्रोफ़ाइल सत्यापित होकर लाइव हो जाएगी।')}
-              </p>
-            </div>
-          </div>
-        )}
-        {profile.status === 'rejected' && (
-          <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold text-stone-800 text-sm">{t('Profile Needs Update', 'प्रोफ़ाइल में सुधार आवश्यक')}</p>
-              <p className="text-stone-500 text-xs mt-0.5 mb-2">
-                {t('Please upload a clear photo and complete details.', 'कृपया स्पष्ट फोटो और सही विवरण जोड़ें।')}
-              </p>
-              <Link href="/profile/edit" className="text-xs font-bold text-red-600 hover:underline">
-                {t('Edit Profile →', 'प्रोफ़ाइल सुधारें →')}
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {/* Full-width Onboarding Banner (fixed outside stats grid) */}
-        <OnboardingBanner profile={profile} completeness={profile.completeness || completeness} />
-
-        {/* Stats */}
-        <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
-          {[
-            { icon: Heart, label: t('Received', 'आए प्रस्ताव'), value: interests.length, color: 'text-pink-600', bg: 'bg-pink-50' },
-            { icon: CheckCircle, label: t('Accepted', 'स्वीकृत'), value: acceptedCount, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-            { icon: Users, label: t('Sent', 'भेजे गए'), value: sent.length, color: 'text-purple-600', bg: 'bg-purple-50' },
-            { icon: MessageCircle, label: t('Chats', 'चैट'), value: chats.length, color: 'text-orange-600', bg: 'bg-orange-50' },
-          ].map(({ icon: Icon, label, value, color, bg }) => (
-            <div key={label} className="bg-white rounded-2xl p-3 sm:p-4 border border-orange-100 text-center">
-              <div className={`w-8 h-8 sm:w-9 sm:h-9 ${bg} rounded-xl flex items-center justify-center mx-auto mb-1.5`}>
-                <Icon className={`w-4 h-4 ${color}`} />
+        {/* Action Spotlight: Pending Received Interests right at the top */}
+        {pendingReceived.length > 0 && (
+          <div className="bg-gradient-to-r from-pink-50 via-rose-50/70 to-orange-50 border-2 border-pink-200 rounded-2xl p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse" />
+                <p className="text-sm font-black text-[#431407]">
+                  {t(
+                    `${pendingReceived.length} family waiting for your reply`,
+                    `${pendingReceived.length} परिवार आपके जवाब की प्रतीक्षा में हैं`
+                  )}
+                </p>
               </div>
-              <div className="text-lg sm:text-2xl font-black text-stone-900"
-                style={{ fontFamily: 'Georgia,serif' }}>{value}</div>
-              <div className="text-stone-400 text-[10px] sm:text-xs mt-0.5 truncate">{label}</div>
+              <Heart className="w-4 h-4 text-pink-500 fill-pink-500" />
             </div>
-          ))}
-        </div>
 
-        {/* Today's Curated Matches Carousel */}
+            <div className="space-y-2.5">
+              {pendingReceived.slice(0, 2).map((item) => {
+                const person = item.sender
+                if (!person) return null
+                return (
+                  <div key={item.id} className="bg-white rounded-xl p-3 border border-pink-100 flex items-center gap-3">
+                    <Link href={`/profiles/${item.sender_id}`} className="flex-shrink-0">
+                      {person.photo_url ? (
+                        <img src={person.photo_url} className="w-11 h-11 rounded-xl object-cover" alt="" />
+                      ) : (
+                        <div className="w-11 h-11 rounded-xl flex items-center justify-center text-base font-bold"
+                          style={getAvatarStyle(person.gender)}>
+                          {person.name?.charAt(0)}
+                        </div>
+                      )}
+                    </Link>
+                    <Link href={`/profiles/${item.sender_id}`} className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-stone-900 truncate">{person.name}</p>
+                      <p className="text-xs text-stone-500 truncate">
+                        {person.date_of_birth ? `${getAge(person.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
+                        {person.city ? ` · ${person.city}` : ''}
+                        {person.occupation ? ` · ${person.occupation}` : ''}
+                      </p>
+                    </Link>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <button
+                        onClick={() => respondToInterest(item.id, 'accepted', item.sender_id)}
+                        className="px-3 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition-colors"
+                      >
+                        {t('Accept', 'स्वीकारें')}
+                      </button>
+                      <button
+                        onClick={() => respondToInterest(item.id, 'rejected', item.sender_id)}
+                        aria-label="Decline"
+                        className="w-8 h-8 bg-stone-100 hover:bg-red-100 text-stone-500 hover:text-red-600 rounded-xl flex items-center justify-center transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Today's Recommended Matches Carousel — Action First */}
         {recommended.length > 0 && (
           <div className="bg-white rounded-2xl border border-orange-100 p-4 sm:p-5">
             <div className="flex items-center justify-between mb-3.5">
@@ -347,6 +371,55 @@ function DashboardContent() {
             </div>
           </div>
         )}
+
+        {/* Status Alerts */}
+        {profile.status === 'pending' && (
+          <div className="bg-yellow-50 border border-yellow-200 rounded-2xl p-4 flex items-start gap-3">
+            <Clock className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-stone-800 text-sm">{t('Profile Under Review', 'प्रोफ़ाइल समीक्षा में है')}</p>
+              <p className="text-stone-500 text-xs mt-0.5">
+                {t('Your profile will be reviewed within 24 hours. We will notify you once approved.', '24 घंटे के भीतर प्रोफ़ाइल सत्यापित होकर लाइव हो जाएगी।')}
+              </p>
+            </div>
+          </div>
+        )}
+        {profile.status === 'rejected' && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-stone-800 text-sm">{t('Profile Needs Update', 'प्रोफ़ाइल में सुधार आवश्यक')}</p>
+              <p className="text-stone-500 text-xs mt-0.5 mb-2">
+                {t('Please upload a clear face photo and complete details.', 'कृपया स्पष्ट चेहरे की फोटो और सही विवरण जोड़ें।')}
+              </p>
+              <Link href="/profile/edit" className="text-xs font-bold text-red-600 hover:underline">
+                {t('Edit Profile →', 'प्रोफ़ाइल सुधारें →')}
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Full-width Onboarding Banner */}
+        <OnboardingBanner profile={profile} completeness={profile.completeness || completeness} />
+
+        {/* Compact Stats */}
+        <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
+          {[
+            { icon: Heart, label: t('Received', 'आए प्रस्ताव'), value: interests.length, color: 'text-pink-600', bg: 'bg-pink-50' },
+            { icon: CheckCircle, label: t('Accepted', 'स्वीकृत'), value: acceptedCount, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+            { icon: Users, label: t('Sent', 'भेजे गए'), value: sent.length, color: 'text-purple-600', bg: 'bg-purple-50' },
+            { icon: MessageCircle, label: t('Chats', 'चैट'), value: chats.length, color: 'text-orange-600', bg: 'bg-orange-50' },
+          ].map(({ icon: Icon, label, value, color, bg }) => (
+            <div key={label} className="bg-white rounded-2xl p-3 sm:p-4 border border-orange-100 text-center">
+              <div className={`w-8 h-8 sm:w-9 sm:h-9 ${bg} rounded-xl flex items-center justify-center mx-auto mb-1.5`}>
+                <Icon className={`w-4 h-4 ${color}`} />
+              </div>
+              <div className="text-lg sm:text-2xl font-black text-stone-900"
+                style={{ fontFamily: 'Georgia,serif' }}>{value}</div>
+              <div className="text-stone-400 text-[10px] sm:text-xs mt-0.5 truncate">{label}</div>
+            </div>
+          ))}
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 

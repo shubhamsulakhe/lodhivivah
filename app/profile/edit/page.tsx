@@ -6,10 +6,18 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import {
   Save, Camera, Loader2, ArrowLeft,
-  Check, AlertCircle, Trash2
+  Check, Trash2, Star, X, ShieldCheck, ImagePlus
 } from 'lucide-react'
 import { STATES, EDUCATION, OCCUPATION, GOTRA, INCOME, HEIGHTS } from '@/lib/utils'
+import { useLang } from '@/components/LanguageProvider'
 import toast from 'react-hot-toast'
+
+interface PhotoItem {
+  id?: string
+  photo_url: string
+  is_primary: boolean
+  sort_order: number
+}
 
 const COMMUNITIES = [
   { value: 'lodhi_kshatriya', label: 'Lodhi Kshatriya · लोधी क्षत्रिय' },
@@ -33,10 +41,12 @@ const SECTIONS = [
 
 export default function ProfileEditPage() {
   const router = useRouter()
+  const { lang, t } = useLang()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [profile, setProfile] = useState<any>(null)
   const [form, setForm] = useState<any>({})
+  const [photos, setPhotos] = useState<PhotoItem[]>([])
   const [activeSection, setActiveSection] = useState('basic')
   const [photoUploading, setPhotoUploading] = useState(false)
 
@@ -49,6 +59,20 @@ export default function ProfileEditPage() {
     if (!prof) { router.push('/register'); return }
     setProfile(prof)
     setForm({ ...prof })
+
+    const { data: gallery } = await supabase
+      .from('profile_photos')
+      .select('id, photo_url, is_primary, sort_order')
+      .eq('profile_id', prof.id)
+      .order('sort_order', { ascending: true })
+
+    if (gallery && gallery.length > 0) {
+      setPhotos(gallery)
+    } else if (prof.photo_url) {
+      setPhotos([{ photo_url: prof.photo_url, is_primary: true, sort_order: 0 }])
+    } else {
+      setPhotos([])
+    }
     setLoading(false)
   }
 
@@ -60,12 +84,12 @@ export default function ProfileEditPage() {
       const { error } = await supabase.from('profiles').update({
         name: form.name,
         gender: form.gender,
-        date_of_birth: form.date_of_birth,
+        date_of_birth: form.date_of_birth || null,
         community: form.community,
         phone: form.phone,
         whatsapp: form.whatsapp || form.phone,
-        gotra: form.gotra,
-        height_cm: form.height_cm,
+        gotra: form.gotra || null,
+        height_cm: form.height_cm ? Number(form.height_cm) : null,
         complexion: form.complexion,
         marital_status: form.marital_status,
         father_name: form.father_name,
@@ -83,34 +107,160 @@ export default function ProfileEditPage() {
         district: form.district,
       }).eq('id', profile.id)
       if (error) throw error
-      toast.success('Profile updated! ✅')
+      toast.success(t('Profile updated!', 'प्रोफाइल अपडेट हो गई!'))
       router.push('/dashboard')
     } catch (e: any) {
-      toast.error(e.message || 'Failed to save')
+      toast.error(e.message || t('Failed to save', 'सेव करने में समस्या आई'))
     } finally { setSaving(false) }
   }
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) { toast.error('Photo must be under 5MB'); return }
+    const selected = Array.from(e.target.files || [])
+    if (selected.length === 0) return
+
+    const remainingSlots = Math.max(0, 5 - photos.length)
+    if (remainingSlots === 0) {
+      toast.error(t('Maximum 5 photos allowed', 'अधिकतम 5 फोटो ही अपलोड की जा सकती हैं'))
+      e.target.value = ''
+      return
+    }
+
+    const files = selected.slice(0, remainingSlots)
+    if (selected.length > remainingSlots) {
+      toast(t(`Uploading first ${remainingSlots} photos (max 5 total)`, `केवल ${remainingSlots} फोटो अपलोड हो रही हैं (अधिकतम 5)`))
+    }
+
+    for (const file of files) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(t('Each photo must be under 5MB', 'प्रत्येक फोटो 5MB से कम होनी चाहिए'))
+        e.target.value = ''
+        return
+      }
+    }
+
     setPhotoUploading(true)
     try {
-      const ext = file.name.split('.').pop()
-      const path = `${profile.id}/photo.${ext}`
-      const { error: upErr } = await supabase.storage
-        .from('profile-photos').upload(path, file, { upsert: true })
-      if (upErr) throw upErr
-      const { data: { publicUrl } } = supabase.storage
-        .from('profile-photos').getPublicUrl(path)
-      const { error: dbErr } = await supabase.from('profiles')
-        .update({ photo_url: publicUrl }).eq('id', profile.id)
-      if (dbErr) throw dbErr
-      setForm((p: any) => ({ ...p, photo_url: publicUrl }))
-      toast.success('Photo updated! 📸')
-    } catch (e: any) {
-      toast.error('Photo upload failed. Check storage bucket permissions.')
-    } finally { setPhotoUploading(false) }
+      const uploadedItems: PhotoItem[] = []
+      let currentCount = photos.length
+      let primaryUrl = form.photo_url || ''
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i]
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
+        const path = `${profile.id}/photo_${Date.now()}_${i}.${ext}`
+        const { error: upErr } = await supabase.storage
+          .from('profile-photos').upload(path, file, { upsert: true })
+        if (upErr) throw upErr
+
+        const { data: { publicUrl } } = supabase.storage
+          .from('profile-photos').getPublicUrl(path)
+
+        const isPrimary = currentCount === 0 && !primaryUrl
+        const { data: insertedRow } = await supabase
+          .from('profile_photos')
+          .insert({
+            profile_id: profile.id,
+            photo_url: publicUrl,
+            is_primary: isPrimary,
+            sort_order: currentCount,
+          })
+          .select('id, photo_url, is_primary, sort_order')
+          .maybeSingle()
+
+        if (isPrimary) {
+          primaryUrl = publicUrl
+          await supabase.from('profiles').update({ photo_url: publicUrl }).eq('id', profile.id)
+        }
+
+        uploadedItems.push(
+          insertedRow || { photo_url: publicUrl, is_primary: isPrimary, sort_order: currentCount }
+        )
+        currentCount++
+      }
+
+      setPhotos(prev => [...prev, ...uploadedItems])
+      if (primaryUrl && primaryUrl !== form.photo_url) {
+        setForm((p: any) => ({ ...p, photo_url: primaryUrl }))
+      }
+      toast.success(
+        files.length > 1
+          ? t(`${files.length} photos added!`, `${files.length} फोटो जोड़ी गईं!`)
+          : t('Photo added to gallery!', 'फोटो गैलरी में जुड़ गई!')
+      )
+    } catch {
+      toast.error(t('Photo upload failed. Please try a JPG/PNG under 5MB.', 'फोटो अपलोड विफल। कृपया 5MB से कम JPG/PNG चुनें।'))
+    } finally {
+      setPhotoUploading(false)
+      e.target.value = ''
+    }
+  }
+
+  async function handleSetPrimary(target: PhotoItem) {
+    try {
+      await supabase.from('profiles').update({ photo_url: target.photo_url }).eq('id', profile.id)
+      const hasRows = photos.some(p => p.id)
+      if (hasRows) {
+        await supabase.from('profile_photos').update({ is_primary: false }).eq('profile_id', profile.id)
+      }
+      let syncedTarget = target
+      if (target.id) {
+        await supabase.from('profile_photos').update({ is_primary: true }).eq('id', target.id)
+      } else {
+        const { data: inserted } = await supabase
+          .from('profile_photos')
+          .insert({
+            profile_id: profile.id,
+            photo_url: target.photo_url,
+            is_primary: true,
+            sort_order: 0,
+          })
+          .select('id, photo_url, is_primary, sort_order')
+          .maybeSingle()
+        if (inserted) syncedTarget = inserted
+      }
+
+      setForm((p: any) => ({ ...p, photo_url: target.photo_url }))
+      setPhotos(prev =>
+        prev.map(p =>
+          p.photo_url === target.photo_url && p.id === target.id
+            ? { ...syncedTarget, is_primary: true }
+            : { ...p, is_primary: false }
+        )
+      )
+      toast.success(t('Main profile photo updated!', 'मुख्य प्रोफाइल फोटो बदल दी गई!'))
+    } catch {
+      toast.error(t('Could not update main photo', 'मुख्य फोटो अपडेट नहीं हो पाई'))
+    }
+  }
+
+  async function handleRemovePhoto(target: PhotoItem, index: number) {
+    try {
+      if (target.id) {
+        await supabase.from('profile_photos').delete().eq('id', target.id)
+      }
+      const remaining = photos.filter((_, idx) => idx !== index)
+      const wasPrimary = target.is_primary || form.photo_url === target.photo_url
+
+      if (wasPrimary) {
+        const nextPrimary = remaining[0] || null
+        await supabase
+          .from('profiles')
+          .update({ photo_url: nextPrimary ? nextPrimary.photo_url : null })
+          .eq('id', profile.id)
+        if (nextPrimary) {
+          if (nextPrimary.id) {
+            await supabase.from('profile_photos').update({ is_primary: true }).eq('id', nextPrimary.id)
+          }
+          remaining[0] = { ...nextPrimary, is_primary: true }
+        }
+        setForm((p: any) => ({ ...p, photo_url: nextPrimary ? nextPrimary.photo_url : null }))
+      }
+
+      setPhotos(remaining)
+      toast.success(t('Photo removed', 'फोटो हटा दी गई'))
+    } catch {
+      toast.error(t('Could not remove photo', 'फोटो हटाई नहीं जा सकी'))
+    }
   }
 
   if (loading) return (
@@ -138,8 +288,10 @@ export default function ProfileEditPage() {
             </button>
             <div>
               <h1 className="text-xl font-black text-[#431407]"
-                style={{ fontFamily: 'Georgia,serif' }}>Edit Profile</h1>
-              <p className="text-orange-500 text-xs font-medium">प्रोफाइल सुधारें</p>
+                style={{ fontFamily: 'Georgia,serif' }}>{t('Edit Profile', 'प्रोफाइल एडिट करें')}</h1>
+              <p className="text-orange-500 text-xs font-medium">
+                {t('प्रोफाइल सुधारें · Update your details', 'अपनी जानकारी अपडेट करें')}
+              </p>
             </div>
           </div>
           <button onClick={handleSave} disabled={saving}
@@ -147,39 +299,115 @@ export default function ProfileEditPage() {
                        font-bold text-sm px-5 py-2.5 rounded-xl transition-all
                        shadow-md shadow-orange-200 disabled:opacity-60">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {saving ? 'Saving…' : 'Save Changes'}
+            {saving ? t('Saving…', 'सेव हो रहा है…') : t('Save Changes', 'सेव करें')}
           </button>
         </div>
 
-        {/* Photo */}
-        <div className="bg-white rounded-2xl border border-orange-100 p-5 mb-5 flex items-center gap-5">
-          <div className="relative flex-shrink-0">
-            {form.photo_url ? (
-              <img src={form.photo_url}
-                className="w-20 h-20 rounded-2xl object-cover border-2 border-orange-100"
-                alt="Profile" />
-            ) : (
-              <div className="w-20 h-20 rounded-2xl bg-orange-50 border-2 border-orange-200
-                              flex items-center justify-center text-2xl font-black text-orange-400">
-                {form.name?.charAt(0)}
+        {/* Multi-Photo Gallery */}
+        <div className="bg-white rounded-2xl border border-orange-100 p-5 mb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-3">
+              <div className="relative flex-shrink-0">
+                {form.photo_url ? (
+                  <img src={form.photo_url}
+                    className="w-14 h-14 rounded-2xl object-cover border-2 border-orange-100"
+                    alt="Profile" />
+                ) : (
+                  <div className="w-14 h-14 rounded-2xl bg-orange-50 border-2 border-orange-200
+                                  flex items-center justify-center text-xl font-black text-orange-400">
+                    {form.name?.charAt(0)}
+                  </div>
+                )}
+                {photoUploading && (
+                  <div className="absolute inset-0 bg-white/80 rounded-2xl flex items-center justify-center">
+                    <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+                  </div>
+                )}
               </div>
-            )}
-            {photoUploading && (
-              <div className="absolute inset-0 bg-white/80 rounded-2xl flex items-center justify-center">
-                <Loader2 className="w-5 h-5 animate-spin text-orange-500" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="font-bold text-stone-800 text-sm">{t('Profile Photos', 'प्रोफाइल फोटो')}</p>
+                  <span className="text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-full">
+                    {photos.length}/5
+                  </span>
+                </div>
+                <p className="text-stone-400 text-xs mt-0.5">
+                  {t('Upload up to 5 photos · Max 5MB each', 'अधिकतम 5 फोटो अपलोड करें · 5MB तक')}
+                </p>
               </div>
+            </div>
+
+            {photos.length < 5 && (
+              <label className="flex items-center gap-2 bg-[#c2410c] hover:bg-[#9a3412] text-white
+                                 text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer transition-colors shadow-sm">
+                <Camera className="w-3.5 h-3.5" />
+                {photoUploading
+                  ? t('Uploading…', 'अपलोड हो रहा…')
+                  : photos.length > 0
+                    ? t('Add More Photos', 'और फोटो जोड़ें')
+                    : t('Upload Photo', 'फोटो अपलोड करें')}
+                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePhotoUpload} disabled={photoUploading} />
+              </label>
             )}
           </div>
-          <div className="flex-1">
-            <p className="font-semibold text-stone-800 text-sm mb-1">Profile Photo</p>
-            <p className="text-stone-400 text-xs mb-3">Clear face photo works best. Max 5MB.</p>
-            <label className="flex items-center gap-2 bg-orange-50 border border-orange-200
-                               text-orange-700 text-xs font-bold px-4 py-2.5 rounded-xl
-                               cursor-pointer hover:bg-orange-100 transition-colors w-fit">
-              <Camera className="w-3.5 h-3.5" />
-              {form.photo_url ? 'Change Photo' : 'Upload Photo'}
-              <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
-            </label>
+
+          {/* Face Photo Guidance */}
+          <div className="flex items-start gap-2.5 bg-amber-50/80 border border-amber-200/80 rounded-xl px-3.5 py-2.5 mb-4">
+            <ShieldCheck className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+            <p className="text-[11px] text-amber-800 leading-relaxed">
+              <strong className="font-semibold">{t('Photo Tip:', 'फोटो टिप:')}</strong>{' '}
+              {t(
+                'Clear solo front-face photos receive 3x more responses. Avoid group photos, sunglasses, or blurry screenshots.',
+                'साफ चेहरे की सोलो फोटो पर 3 गुना अधिक रिस्पॉन्स मिलते हैं। ग्रुप फोटो, चश्मे या धुंधले स्क्रीनशॉट से बचें।'
+              )}
+            </p>
+          </div>
+
+          {/* 5-Slot Gallery Grid */}
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+            {photos.map((photo, idx) => {
+              const isMain = photo.is_primary || form.photo_url === photo.photo_url
+              return (
+                <div key={photo.id || `${photo.photo_url}-${idx}`}
+                  className={`relative aspect-[3/4] rounded-xl overflow-hidden border-2 bg-orange-50 group
+                    ${isMain ? 'border-[#c2410c]' : 'border-stone-200'}`}>
+                  <img src={photo.photo_url} alt={`Photo ${idx + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhoto(photo, idx)}
+                    aria-label={t('Remove photo', 'फोटो हटाएं')}
+                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 hover:bg-red-600
+                               text-white flex items-center justify-center transition-colors">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  {isMain ? (
+                    <span className="absolute bottom-1.5 left-1.5 right-1.5 text-center bg-[#c2410c]/95
+                                     text-white text-[10px] font-bold py-1 rounded-lg flex items-center justify-center gap-1">
+                      <Star className="w-2.5 h-2.5 fill-white" /> {t('Main', 'मुख्य')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleSetPrimary(photo)}
+                      className="absolute bottom-1.5 left-1.5 right-1.5 bg-white/95 hover:bg-orange-50
+                                 text-stone-800 text-[10px] font-bold py-1 rounded-lg shadow transition-colors">
+                      {t('Set Main', 'मुख्य बनाएं')}
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+
+            {Array.from({ length: Math.max(0, 5 - photos.length) }).map((_, emptyIdx) => (
+              <label key={`empty-${emptyIdx}`}
+                className="aspect-[3/4] rounded-xl border-2 border-dashed border-orange-200 hover:border-orange-400
+                           bg-[#fffaf6] hover:bg-orange-50/60 flex flex-col items-center justify-center gap-1
+                           cursor-pointer transition-colors text-orange-500">
+                <ImagePlus className="w-5 h-5" />
+                <span className="text-[10px] font-semibold">{t('Add Photo', 'फोटो जोड़ें')}</span>
+                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePhotoUpload} disabled={photoUploading} />
+              </label>
+            ))}
           </div>
         </div>
 
@@ -191,9 +419,9 @@ export default function ProfileEditPage() {
                 ${activeSection === s.id
                   ? 'bg-[#c2410c] text-white shadow-md shadow-orange-200'
                   : 'bg-white border border-stone-200 text-stone-600 hover:border-orange-300'}`}>
-              {s.label}
+              {t(s.label, s.hindi)}
               <span className={`block text-[9px] mt-0.5 ${activeSection === s.id ? 'text-orange-200' : 'text-stone-400'}`}>
-                {s.hindi}
+                {lang === 'hi' ? s.label : s.hindi}
               </span>
             </button>
           ))}
@@ -205,49 +433,49 @@ export default function ProfileEditPage() {
           {/* BASIC */}
           {activeSection === 'basic' && (
             <div className="space-y-4">
-              <h2 className="font-bold text-stone-800 mb-4">Basic Information · बुनियादी जानकारी</h2>
+              <h2 className="font-bold text-stone-800 mb-4">{t('Basic Information · बुनियादी जानकारी', 'बुनियादी जानकारी · Basic Info')}</h2>
               <div>
-                <label className={labelClass}>Full Name · पूरा नाम *</label>
+                <label className={labelClass}>{t('Full Name *', 'पूरा नाम *')}</label>
                 <input value={form.name || ''} onChange={e => update('name', e.target.value)}
-                  placeholder="Your full name" className={inputClass} />
+                  placeholder={t('Your full name', 'आपका पूरा नाम')} className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Gender · लिंग *</label>
+                <label className={labelClass}>{t('Gender *', 'लिंग *')}</label>
                 <div className="grid grid-cols-2 gap-3">
-                  {[{ v: 'male', l: 'Male · पुरुष' }, { v: 'female', l: 'Female · महिला' }].map(g => (
+                  {[{ v: 'male', en: 'Male · पुरुष', hi: 'पुरुष (वर)' }, { v: 'female', en: 'Female · महिला', hi: 'महिला (वधू)' }].map(g => (
                     <button key={g.v} type="button" onClick={() => update('gender', g.v)}
                       className={`py-3 rounded-xl border text-sm font-medium transition-all
                         ${form.gender === g.v ? 'bg-orange-50 border-orange-400 text-orange-700' : 'border-stone-200 text-stone-600'}`}>
-                      {g.l}
+                      {t(g.en, g.hi)}
                     </button>
                   ))}
                 </div>
               </div>
               <div>
-                <label className={labelClass}>Date of Birth · जन्म तिथि</label>
+                <label className={labelClass}>{t('Date of Birth', 'जन्म तिथि')}</label>
                 <input type="date" value={form.date_of_birth || ''}
                   onChange={e => update('date_of_birth', e.target.value)}
                   max={new Date(Date.now() - 18 * 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]}
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Community · समाज</label>
+                <label className={labelClass}>{t('Community', 'समाज')}</label>
                 <select value={form.community || ''} onChange={e => update('community', e.target.value)}
                   className={selectClass}>
-                  <option value="">Select Community</option>
+                  <option value="">{t('Select Community', 'समाज चुनें')}</option>
                   {COMMUNITIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Gotra · गोत्र</label>
+                <label className={labelClass}>{t('Gotra', 'गोत्र')}</label>
                 <select value={form.gotra || ''} onChange={e => update('gotra', e.target.value)}
                   className={selectClass}>
-                  <option value="">Select Gotra</option>
+                  <option value="">{t('Select Gotra', 'गोत्र चुनें')}</option>
                   {GOTRA?.map((g: string) => <option key={g} value={g}>{g}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Mobile · मोबाइल</label>
+                <label className={labelClass}>{t('Mobile Number', 'मोबाइल नंबर')}</label>
                 <div className="flex gap-2">
                   <div className="border border-stone-200 rounded-xl px-3 py-3 text-sm font-medium
                   text-stone-600 bg-stone-50 flex-shrink-0 flex items-center">
@@ -258,16 +486,16 @@ export default function ProfileEditPage() {
                     value={form.phone || ''}
                     maxLength={10}
                     onChange={e => update('phone', e.target.value.replace(/\D/g, ''))}
-                    placeholder="10-digit number"
+                    placeholder={t('10-digit number', '10 अंकों का मोबाइल नंबर')}
                     className={inputClass}
                   />
                 </div>
               </div>
               <div>
-                <label className={labelClass}>Height · ऊंचाई</label>
+                <label className={labelClass}>{t('Height', 'ऊंचाई')}</label>
                 <select value={form.height_cm || ''} onChange={e => update('height_cm', e.target.value)}
                   className={selectClass}>
-                  <option value="">Select Height</option>
+                  <option value="">{t('Select Height', 'ऊंचाई चुनें')}</option>
                   {HEIGHTS?.map((h: any) => (
                     <option key={typeof h === 'object' ? h.value : h} value={typeof h === 'object' ? h.value : h}>
                       {typeof h === 'object' ? h.label : h}
@@ -276,12 +504,12 @@ export default function ProfileEditPage() {
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Marital Status · वैवाहिक स्थिति</label>
+                <label className={labelClass}>{t('Marital Status', 'वैवाहिक स्थिति')}</label>
                 <select value={form.marital_status || ''} onChange={e => update('marital_status', e.target.value)}
                   className={selectClass}>
-                  <option value="never_married">Never Married · अविवाहित</option>
-                  <option value="divorced">Divorced · तलाकशुदा</option>
-                  <option value="widowed">Widowed · विधवा/विधुर</option>
+                  <option value="never_married">{t('Never Married · अविवाहित', 'अविवाहित')}</option>
+                  <option value="divorced">{t('Divorced · तलाकशुदा', 'तलाकशुदा')}</option>
+                  <option value="widowed">{t('Widowed · विधवा/विधुर', 'विधवा/विधुर')}</option>
                 </select>
               </div>
             </div>
@@ -290,37 +518,37 @@ export default function ProfileEditPage() {
           {/* FAMILY */}
           {activeSection === 'family' && (
             <div className="space-y-4">
-              <h2 className="font-bold text-stone-800 mb-4">Family Details · परिवार</h2>
+              <h2 className="font-bold text-stone-800 mb-4">{t('Family Details · परिवार', 'परिवार का विवरण')}</h2>
               <div>
-                <label className={labelClass}>Father's Name · पिता का नाम</label>
+                <label className={labelClass}>{t("Father's Name", 'पिता का नाम')}</label>
                 <input value={form.father_name || ''} onChange={e => update('father_name', e.target.value)}
-                  placeholder="Ram Kumar" className={inputClass} />
+                  placeholder={t('e.g. Ram Kumar', 'जैसे: राम कुमार')} className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Mother's Name · माता का नाम</label>
+                <label className={labelClass}>{t("Mother's Name", 'माता का नाम')}</label>
                 <input value={form.mother_name || ''} onChange={e => update('mother_name', e.target.value)}
-                  placeholder="Sita Devi" className={inputClass} />
+                  placeholder={t('e.g. Sita Devi', 'जैसे: सीता देवी')} className={inputClass} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Brothers · भाई</label>
+                  <label className={labelClass}>{t('Brothers', 'भाई')}</label>
                   <input type="number" min={0} max={10} value={form.brothers ?? 0}
                     onChange={e => update('brothers', e.target.value)} className={inputClass} />
                 </div>
                 <div>
-                  <label className={labelClass}>Sisters · बहन</label>
+                  <label className={labelClass}>{t('Sisters', 'बहन')}</label>
                   <input type="number" min={0} max={10} value={form.sisters ?? 0}
                     onChange={e => update('sisters', e.target.value)} className={inputClass} />
                 </div>
               </div>
               <div>
-                <label className={labelClass}>Family Type</label>
+                <label className={labelClass}>{t('Family Type', 'परिवार का प्रकार')}</label>
                 <div className="grid grid-cols-2 gap-3">
-                  {[{ v: 'nuclear', l: 'Nuclear · एकल' }, { v: 'joint', l: 'Joint · संयुक्त' }].map(t => (
-                    <button key={t.v} type="button" onClick={() => update('family_type', t.v)}
+                  {[{ v: 'nuclear', en: 'Nuclear · एकल', hi: 'एकल परिवार' }, { v: 'joint', en: 'Joint · संयुक्त', hi: 'संयुक्त परिवार' }].map(ft => (
+                    <button key={ft.v} type="button" onClick={() => update('family_type', ft.v)}
                       className={`py-3 rounded-xl border text-sm font-medium transition-all
-                        ${form.family_type === t.v ? 'bg-orange-50 border-orange-400 text-orange-700' : 'border-stone-200 text-stone-600'}`}>
-                      {t.l}
+                        ${form.family_type === ft.v ? 'bg-orange-50 border-orange-400 text-orange-700' : 'border-stone-200 text-stone-600'}`}>
+                      {t(ft.en, ft.hi)}
                     </button>
                   ))}
                 </div>
@@ -331,28 +559,28 @@ export default function ProfileEditPage() {
           {/* CAREER */}
           {activeSection === 'career' && (
             <div className="space-y-4">
-              <h2 className="font-bold text-stone-800 mb-4">Education & Career · शिक्षा और करियर</h2>
+              <h2 className="font-bold text-stone-800 mb-4">{t('Education & Career · शिक्षा और करियर', 'शिक्षा और करियर')}</h2>
               <div>
-                <label className={labelClass}>Education · शिक्षा</label>
+                <label className={labelClass}>{t('Education', 'शिक्षा')}</label>
                 <select value={form.education || ''} onChange={e => update('education', e.target.value)}
                   className={selectClass}>
-                  <option value="">Select Education</option>
+                  <option value="">{t('Select Education', 'शिक्षा चुनें')}</option>
                   {EDUCATION?.map((e: string) => <option key={e} value={e}>{e}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Occupation · व्यवसाय</label>
+                <label className={labelClass}>{t('Occupation', 'व्यवसाय / नौकरी')}</label>
                 <select value={form.occupation || ''} onChange={e => update('occupation', e.target.value)}
                   className={selectClass}>
-                  <option value="">Select Occupation</option>
+                  <option value="">{t('Select Occupation', 'व्यवसाय चुनें')}</option>
                   {OCCUPATION?.map((o: string) => <option key={o} value={o}>{o}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Annual Income · वार्षिक आय</label>
+                <label className={labelClass}>{t('Annual Income', 'वार्षिक आय')}</label>
                 <select value={form.annual_income || ''} onChange={e => update('annual_income', e.target.value)}
                   className={selectClass}>
-                  <option value="">Select Income</option>
+                  <option value="">{t('Select Income', 'वार्षिक आय चुनें')}</option>
                   {INCOME?.map((i: string) => <option key={i} value={i}>{i}</option>)}
                 </select>
               </div>
@@ -362,24 +590,24 @@ export default function ProfileEditPage() {
           {/* LOCATION */}
           {activeSection === 'location' && (
             <div className="space-y-4">
-              <h2 className="font-bold text-stone-800 mb-4">Location · स्थान</h2>
+              <h2 className="font-bold text-stone-800 mb-4">{t('Location · स्थान', 'निवास स्थान')}</h2>
               <div>
-                <label className={labelClass}>State · राज्य</label>
+                <label className={labelClass}>{t('State', 'राज्य')}</label>
                 <select value={form.state || ''} onChange={e => update('state', e.target.value)}
                   className={selectClass}>
-                  <option value="">Select State</option>
+                  <option value="">{t('Select State', 'राज्य चुनें')}</option>
                   {STATES?.map((s: string) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelClass}>City · शहर</label>
+                <label className={labelClass}>{t('City', 'शहर / कस्बा')}</label>
                 <input value={form.city || ''} onChange={e => update('city', e.target.value)}
-                  placeholder="Jabalpur" className={inputClass} />
+                  placeholder={t('e.g. Jabalpur', 'जैसे: जबलपुर')} className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>District · जिला</label>
+                <label className={labelClass}>{t('District', 'जिला')}</label>
                 <input value={form.district || ''} onChange={e => update('district', e.target.value)}
-                  placeholder="Jabalpur" className={inputClass} />
+                  placeholder={t('e.g. Jabalpur', 'जैसे: जबलपुर')} className={inputClass} />
               </div>
             </div>
           )}
@@ -387,32 +615,42 @@ export default function ProfileEditPage() {
           {/* ABOUT */}
           {activeSection === 'about' && (
             <div className="space-y-4">
-              <h2 className="font-bold text-stone-800 mb-4">About You · अपने बारे में</h2>
+              <h2 className="font-bold text-stone-800 mb-4">{t('About You · अपने बारे में', 'अपने बारे में')}</h2>
               <div>
-                <label className={labelClass}>About Yourself</label>
+                <label className={labelClass}>{t('About Yourself', 'स्वयं एवं परिवार का परिचय')}</label>
                 <textarea value={form.about_me || ''}
                   onChange={e => update('about_me', e.target.value)}
                   rows={6}
-                  placeholder="Write about yourself, your family background, hobbies, and what you're looking for in a life partner…"
+                  placeholder={t(
+                    "Write about yourself, your family background, hobbies, and what you're looking for in a life partner…",
+                    'अपने बारे में, परिवार, शौक और जीवनसाथी के लिए अपनी अपेक्षाएं लिखें…'
+                  )}
                   className={`${inputClass} resize-none leading-relaxed`} />
-                <p className="text-xs text-stone-400 mt-1.5">{(form.about_me || '').length} characters</p>
+                <p className="text-xs text-stone-400 mt-1.5">
+                  {(form.about_me || '').length} {t('characters', 'अक्षर')}
+                </p>
               </div>
 
               {/* Danger zone */}
               <div className="mt-8 pt-6 border-t border-red-100">
-                <p className="text-xs font-bold text-red-500 uppercase tracking-wider mb-3">Danger Zone</p>
+                <p className="text-xs font-bold text-red-500 uppercase tracking-wider mb-3">
+                  {t('Danger Zone', 'अकाउंट हटाएं')}
+                </p>
                 <button
                   onClick={async () => {
-                    if (!confirm('Are you sure? This will permanently delete your profile and cannot be undone.')) return
+                    if (!confirm(t(
+                      'Are you sure? This will permanently delete your profile and cannot be undone.',
+                      'क्या आप सुनिश्चित हैं? इससे आपकी प्रोफाइल हमेशा के लिए डिलीट हो जाएगी।'
+                    ))) return
                     await supabase.from('profiles').delete().eq('id', profile.id)
                     await supabase.auth.signOut()
                     router.push('/')
-                    toast.success('Account deleted.')
+                    toast.success(t('Account deleted.', 'अकाउंट हटा दिया गया।'))
                   }}
                   className="flex items-center gap-2 text-red-600 hover:text-red-700 text-xs
                              font-semibold border border-red-200 hover:border-red-300 px-4 py-2.5
                              rounded-xl transition-all hover:bg-red-50">
-                  <Trash2 className="w-3.5 h-3.5" /> Delete my account
+                  <Trash2 className="w-3.5 h-3.5" /> {t('Delete my account', 'मेरा अकाउंट डिलीट करें')}
                 </button>
               </div>
             </div>
@@ -423,15 +661,15 @@ export default function ProfileEditPage() {
             <button onClick={() => router.back()}
               className="px-5 py-3 bg-stone-100 text-stone-600 font-semibold text-sm
                          rounded-xl hover:bg-stone-200 transition-colors">
-              Cancel
+              {t('Cancel', 'रद्द करें')}
             </button>
             <button onClick={handleSave} disabled={saving}
               className="flex-1 flex items-center justify-center gap-2 bg-[#c2410c]
                          hover:bg-[#9a3412] text-white font-bold text-sm py-3 rounded-xl
                          transition-colors disabled:opacity-60">
               {saving
-                ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</>
-                : <><Check className="w-4 h-4" /> Save Changes</>}
+                ? <><Loader2 className="w-4 h-4 animate-spin" /> {t('Saving…', 'सेव हो रहा है…')}</>
+                : <><Check className="w-4 h-4" /> {t('Save Changes', 'परिवर्तन सेव करें')}</>}
             </button>
           </div>
         </div>

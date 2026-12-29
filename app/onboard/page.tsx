@@ -47,6 +47,7 @@ export default function OnboardPage() {
   const [userName, setUserName]   = useState('')
   const [isExisting, setIsExisting] = useState(false)
   const [createdFor, setCreatedFor] = useState<'self' | 'son' | 'daughter' | 'relative'>('self')
+  const [prefillBanner, setPrefillBanner] = useState(false)
 
   const [form, setForm] = useState({
     community:     '',
@@ -108,6 +109,58 @@ export default function OnboardPage() {
                      ? '' : (existing.name || ''),
         }))
       }
+
+      // Apply parsed WhatsApp biodata prefill if present
+      try {
+        const rawPrefill = sessionStorage.getItem('wedly_prefill')
+        if (rawPrefill) {
+          const parsed = JSON.parse(rawPrefill)
+          const matchOption = (list: any[] | undefined, val?: string) => {
+            if (!val || !list) return ''
+            const lower = val.toLowerCase()
+            const exact = list.find(item => String(item?.value ?? item).toLowerCase() === lower)
+            if (exact) return String(exact?.value ?? exact)
+            const partial = list.find(item => {
+              const label = String(item?.label ?? item?.value ?? item).toLowerCase()
+              return label.includes(lower) || lower.includes(label)
+            })
+            return partial ? String(partial?.value ?? partial) : ''
+          }
+          const matchHeight = (cmStr?: string) => {
+            if (!cmStr || !HEIGHTS) return ''
+            const target = Number(cmStr)
+            if (!target) return ''
+            let bestVal = ''
+            let bestDiff = Infinity
+            for (const h of HEIGHTS as any[]) {
+              const v = Number(h?.value ?? h)
+              if (!isNaN(v)) {
+                const diff = Math.abs(v - target)
+                if (diff < bestDiff) {
+                  bestDiff = diff
+                  bestVal = String(h?.value ?? h)
+                }
+              }
+            }
+            return bestDiff <= 5 ? bestVal : ''
+          }
+
+          setForm(p => ({
+            ...p,
+            name: parsed.name && !p.name ? parsed.name : p.name,
+            gender: parsed.gender || p.gender,
+            date_of_birth: parsed.date_of_birth || p.date_of_birth,
+            phone: parsed.phone || p.phone,
+            city: parsed.city || p.city,
+            education: matchOption(EDUCATION, parsed.education) || p.education,
+            occupation: matchOption(OCCUPATION, parsed.occupation) || p.occupation,
+            gotra: matchOption(GOTRA, parsed.gotra) || p.gotra,
+            height_cm: matchHeight(parsed.height_cm) || p.height_cm,
+          }))
+          setPrefillBanner(true)
+          sessionStorage.removeItem('wedly_prefill')
+        }
+      } catch {}
     }
     init()
   }, [])
@@ -323,21 +376,31 @@ export default function OnboardPage() {
               <h1 className="text-xl sm:text-2xl font-black text-[#431407]"
                 style={{ fontFamily:'Georgia,serif' }}>
                 {stepIdx === 0 && userName
-                  ? `Hi, ${userName.split(' ')[0]}! 👋`
-                  : currentStep.label}
+                  ? t(`Hi, ${userName.split(' ')[0]}! 👋`, `नमस्ते, ${userName.split(' ')[0]}! 👋`)
+                  : t(currentStep.label, currentStep.hindi)}
               </h1>
-              <p className="text-orange-500 text-xs font-medium mt-0.5">{currentStep.hindi}</p>
+              <p className="text-orange-500 text-xs font-medium mt-0.5">
+                {lang === 'hi' ? currentStep.label : currentStep.hindi}
+              </p>
             </div>
           </div>
           {stepIdx === 0 && (
             <p className="text-stone-400 text-sm mt-2">
-              Let's set up your profile in a few quick steps.
+              {t("Let's set up your profile in a few quick steps.", 'आइए कुछ आसान चरणों में आपकी प्रोफाइल तैयार करें।')}
             </p>
+          )}
+          {prefillBanner && (
+            <div className="mt-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3.5 py-2.5 text-xs font-medium">
+              ✨ {t(
+                'Details pre-filled from your WhatsApp biodata! Review each step and complete your profile.',
+                'आपके WhatsApp बायोडाटा से जानकारी भर दी गई है! कृपया जाँचें और आगे बढ़ें।'
+              )}
+            </div>
           )}
           {!currentStep.required && (
             <div className="flex items-center gap-2 mt-2 bg-blue-50 border border-blue-100 px-3 py-2 rounded-xl w-fit">
               <span className="text-[11px] text-blue-600 font-medium">
-                Optional — more info = more matches
+                {t('Optional — more info = more matches', 'वैकल्पिक — अधिक जानकारी से बेहतर रिश्ते मिलते हैं')}
               </span>
             </div>
           )}
@@ -351,7 +414,7 @@ export default function OnboardPage() {
             : 'bg-red-50 border-red-200'}`}>
             <div className="flex-1">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-stone-700">Profile Strength</span>
+                <span className="text-xs font-semibold text-stone-700">{t('Profile Strength', 'प्रोफाइल स्कोर')}</span>
                 <span className={`text-xs font-black
                   ${score>=60 ? 'text-emerald-600' : score>=35 ? 'text-orange-600' : 'text-red-600'}`}>
                   {score}%
@@ -364,9 +427,9 @@ export default function OnboardPage() {
               </div>
             </div>
             <p className="text-[10px] text-stone-500 max-w-[100px] leading-tight flex-shrink-0">
-              {score < 35 ? 'Add more to be visible'
-              : score < 60 ? 'Getting better!'
-              : '✅ Great profile!'}
+              {score < 35 ? t('Add more to be visible', 'अधिक जानकारी जोड़ें')
+              : score < 60 ? t('Getting better!', 'अच्छी शुरुआत!')
+              : t('✅ Great profile!', '✅ बेहतरीन प्रोफाइल!')}
             </p>
           </div>
         )}
@@ -441,10 +504,10 @@ export default function OnboardPage() {
 
               <div>
                 <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide block mb-3">
-                  I am a · मैं हूँ *
+                  {t('I am a · मैं हूँ *', 'प्रोफाइल किसके लिए (वर / वधू) *')}
                 </label>
                 <div className="grid grid-cols-2 gap-3">
-                  {[{v:'male',e:'🤵',l:'Groom',h:'दूल्हा'},{v:'female',e:'👰',l:'Bride',h:'दुल्हन'}].map(g => (
+                  {[{v:'male',e:'🤵',l:'Groom',h:'दूल्हा (वर)'},{v:'female',e:'👰',l:'Bride',h:'दुल्हन (वधू)'}].map(g => (
                     <button key={g.v} type="button" onClick={() => set('gender', g.v)}
                       className={`flex items-center gap-3 p-4 rounded-xl border-2 transition-all
                         ${form.gender===g.v
@@ -453,8 +516,8 @@ export default function OnboardPage() {
                       <span className="text-2xl">{g.e}</span>
                       <div>
                         <div className={`font-semibold text-sm
-                          ${form.gender===g.v ? 'text-orange-700' : 'text-stone-800'}`}>{g.l}</div>
-                        <div className="text-[10px] text-stone-400">{g.h}</div>
+                          ${form.gender===g.v ? 'text-orange-700' : 'text-stone-800'}`}>{t(g.l, g.h)}</div>
+                        <div className="text-[10px] text-stone-400">{lang === 'hi' ? g.l : g.h}</div>
                       </div>
                     </button>
                   ))}
@@ -466,11 +529,14 @@ export default function OnboardPage() {
                   <div className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emerald-500 flex-shrink-0"/>
                     <p className="text-emerald-700 font-semibold text-sm">
-                      You'll browse {COMMUNITIES.find(c=>c.value===form.community)?.label} profiles first
+                      {t(
+                        `You'll browse ${COMMUNITIES.find(c=>c.value===form.community)?.label} profiles first`,
+                        `आपको सबसे पहले ${COMMUNITIES.find(c=>c.value===form.community)?.hindi} की प्रोफाइल दिखेंगी`
+                      )}
                     </p>
                   </div>
                   <p className="text-emerald-600 text-xs ml-6 mt-1">
-                    Silver/Gold members can browse all communities
+                    {t('Silver/Gold members can browse all communities', 'सिल्वर/गोल्ड मेंबर सभी समाजों की प्रोफाइल देख सकते हैं')}
                   </p>
                 </div>
               )}
@@ -481,24 +547,24 @@ export default function OnboardPage() {
           {currentStep.id === 'basic' && (
             <div className="space-y-4">
               <div>
-                <label className="label">Full Name · पूरा नाम *</label>
+                <label className="label">{t('Full Name *', 'पूरा नाम *')}</label>
                 <input value={form.name} onChange={e => set('name', e.target.value)}
-                  placeholder="Rahul Kumar" className="input" autoFocus/>
+                  placeholder={t('Rahul Kumar', 'जैसे: राहुल लोधी')} className="input" autoFocus/>
               </div>
               <div>
-                <label className="label">Date of Birth · जन्म तिथि *</label>
+                <label className="label">{t('Date of Birth *', 'जन्म तिथि *')}</label>
                 <input type="date" value={form.date_of_birth}
                   onChange={e => set('date_of_birth', e.target.value)}
                   max={new Date(Date.now()-18*365*24*60*60*1000).toISOString().split('T')[0]}
                   className="input"/>
                 {form.date_of_birth && (
                   <p className="text-xs text-orange-500 mt-1 font-medium">
-                    Age: {new Date().getFullYear() - new Date(form.date_of_birth).getFullYear()} years
+                    {t('Age:', 'उम्र:')} {new Date().getFullYear() - new Date(form.date_of_birth).getFullYear()} {t('years', 'वर्ष')}
                   </p>
                 )}
               </div>
               <div>
-                <label className="label">Mobile · मोबाइल *</label>
+                <label className="label">{t('Mobile Number *', 'मोबाइल नंबर *')}</label>
                 <div className="flex gap-2">
                   <div className="border border-stone-200 rounded-xl px-3 py-3 text-sm font-medium
                                   text-stone-600 bg-stone-50 flex-shrink-0 flex items-center">
@@ -506,35 +572,35 @@ export default function OnboardPage() {
                   </div>
                   <input type="tel" value={form.phone} maxLength={10}
                     onChange={e => set('phone', e.target.value.replace(/\D/g,''))}
-                    placeholder="10-digit number" className="input flex-1"/>
+                    placeholder={t('10-digit number', '10 अंकों का नंबर')} className="input flex-1"/>
                 </div>
               </div>
               <div>
-                <label className="label">Marital Status</label>
+                <label className="label">{t('Marital Status', 'वैवाहिक स्थिति')}</label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     {v:'never_married',l:'Single',   h:'अविवाहित'},
                     {v:'divorced',     l:'Divorced',  h:'तलाकशुदा'},
-                    {v:'widowed',      l:'Widowed',   h:'विधवा'},
+                    {v:'widowed',      l:'Widowed',   h:'विधवा/विधुर'},
                   ].map(m => (
                     <button key={m.v} type="button" onClick={() => set('marital_status', m.v)}
                       className={`py-2.5 rounded-xl border text-xs font-medium transition-all
                         ${form.marital_status===m.v
                           ? 'bg-orange-50 border-orange-400 text-orange-700'
                           : 'border-stone-200 text-stone-600'}`}>
-                      {m.l}
-                      <div className="text-[9px] opacity-60">{m.h}</div>
+                      {t(m.l, m.h)}
+                      <div className="text-[9px] opacity-60">{lang === 'hi' ? m.l : m.h}</div>
                     </button>
                   ))}
                 </div>
               </div>
               <div>
                 <label className="label">
-                  Gotra · गोत्र{' '}
-                  <span className="text-stone-400 font-normal">(optional)</span>
+                  {t('Gotra', 'गोत्र')}{' '}
+                  <span className="text-stone-400 font-normal">({t('optional', 'वैकल्पिक')})</span>
                 </label>
                 <select value={form.gotra} onChange={e => set('gotra', e.target.value)} className="input">
-                  <option value="">Select Gotra</option>
+                  <option value="">{t('Select Gotra', 'गोत्र चुनें')}</option>
                   {GOTRA?.map((g: any) => (
                     <option key={g?.value||g} value={g?.value||g}>{g?.label||g}</option>
                   ))}
@@ -548,30 +614,30 @@ export default function OnboardPage() {
             <div className="space-y-4">
               <div className="bg-orange-50 border border-orange-100 rounded-xl p-3">
                 <p className="text-xs text-orange-700">
-                  📍 Profiles near your city get 3x more matches. Be specific!
+                  📍 {t('Profiles near your city get 3x more matches. Be specific!', 'आपके शहर व जिले के आसपास की प्रोफाइल को 3 गुना अधिक रिस्पॉन्स मिलते हैं।')}
                 </p>
               </div>
               <div>
-                <label className="label">State · राज्य *</label>
+                <label className="label">{t('State *', 'राज्य *')}</label>
                 <select value={form.state} onChange={e => set('state', e.target.value)} className="input">
-                  <option value="">Select State</option>
+                  <option value="">{t('Select State', 'राज्य चुनें')}</option>
                   {STATES?.map((s: any) => (
                     <option key={s?.value||s} value={s?.value||s}>{s?.label||s}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="label">City · शहर *</label>
+                <label className="label">{t('City *', 'शहर / कस्बा *')}</label>
                 <input value={form.city} onChange={e => set('city', e.target.value)}
-                  placeholder="Balaghat / Jabalpur / Nagpur" className="input"/>
+                  placeholder={t('Balaghat / Jabalpur / Nagpur', 'बालाघाट / जबलपुर / नागपुर')} className="input"/>
               </div>
               <div>
                 <label className="label">
-                  District · जिला{' '}
-                  <span className="text-stone-400 font-normal">(optional)</span>
+                  {t('District', 'जिला')}{' '}
+                  <span className="text-stone-400 font-normal">({t('optional', 'वैकल्पिक')})</span>
                 </label>
                 <input value={form.district} onChange={e => set('district', e.target.value)}
-                  placeholder="Balaghat" className="input"/>
+                  placeholder={t('Balaghat', 'बालाघाट')} className="input"/>
               </div>
             </div>
           )}
@@ -584,10 +650,10 @@ export default function OnboardPage() {
                   <div className="text-2xl">📸</div>
                   <div>
                     <p className="text-sm font-bold text-orange-800">
-                      Profiles with photo get 5x more matches
+                      {t('Profiles with photo get 5x more matches', 'साफ फोटो वाली प्रोफाइल को 5 गुना अधिक पसंद किया जाता है')}
                     </p>
                     <p className="text-xs text-orange-700/80 mt-1">
-                      Photos visible only to verified members. Up to 5 photos.
+                      {t('Photos visible only to verified members. Clear front-face solo photo works best (up to 5).', 'फोटो केवल सत्यापित सदस्यों को दिखती हैं। साफ चेहरे की सोलो फोटो अपलोड करें (अधिकतम 5)।')}
                     </p>
                   </div>
                 </div>
@@ -606,7 +672,7 @@ export default function OnboardPage() {
                     : <>
                         <Camera className="w-6 h-6 text-stone-400 mb-1"/>
                         <span className="text-[10px] text-stone-400 font-medium text-center px-1">
-                          {photos.length === 0 ? 'Add photo' : 'Add more'}
+                          {photos.length === 0 ? t('Add photo', 'फोटो जोड़ें') : t('Add more', 'और जोड़ें')}
                         </span>
                         <Plus className="w-4 h-4 text-stone-300 mt-1"/>
                       </>}
@@ -620,7 +686,7 @@ export default function OnboardPage() {
                     <img src={url} className="w-full h-full object-cover" alt=""/>
                     {i === 0 && (
                       <div className="absolute bottom-0 left-0 right-0 bg-orange-500/90 py-1 text-center">
-                        <span className="text-[9px] font-bold text-white">PRIMARY</span>
+                        <span className="text-[9px] font-bold text-white">{t('PRIMARY', 'मुख्य')}</span>
                       </div>
                     )}
                     <button onClick={() => {
@@ -635,7 +701,7 @@ export default function OnboardPage() {
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-stone-400 text-center">{photos.length}/5 photos</p>
+              <p className="text-xs text-stone-400 text-center">{photos.length}/5 {t('photos', 'फोटो')}</p>
             </div>
           )}
 
@@ -643,27 +709,27 @@ export default function OnboardPage() {
           {currentStep.id === 'career' && (
             <div className="space-y-4">
               <div>
-                <label className="label">Education · शिक्षा</label>
+                <label className="label">{t('Education', 'शिक्षा')}</label>
                 <select value={form.education} onChange={e => set('education', e.target.value)} className="input">
-                  <option value="">Select Education</option>
+                  <option value="">{t('Select Education', 'शिक्षा चुनें')}</option>
                   {EDUCATION?.map((e: any) => (
                     <option key={e?.value||e} value={e?.value||e}>{e?.label||e}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="label">Occupation · व्यवसाय</label>
+                <label className="label">{t('Occupation', 'व्यवसाय / नौकरी')}</label>
                 <select value={form.occupation} onChange={e => set('occupation', e.target.value)} className="input">
-                  <option value="">Select Occupation</option>
+                  <option value="">{t('Select Occupation', 'व्यवसाय चुनें')}</option>
                   {OCCUPATION?.map((o: any) => (
                     <option key={o?.value||o} value={o?.value||o}>{o?.label||o}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="label">Height · ऊंचाई</label>
+                <label className="label">{t('Height', 'ऊंचाई')}</label>
                 <select value={form.height_cm} onChange={e => set('height_cm', e.target.value)} className="input">
-                  <option value="">Select Height</option>
+                  <option value="">{t('Select Height', 'ऊंचाई चुनें')}</option>
                   {HEIGHTS?.map((h: any) => (
                     <option key={h?.value||h} value={h?.value||h}>{h?.label||h}</option>
                   ))}
@@ -676,7 +742,7 @@ export default function OnboardPage() {
                 : score>=40 ? 'bg-orange-50 border-orange-300'
                 : 'bg-red-50 border-red-200'}`}>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold text-stone-800 text-sm">Your Profile Score</span>
+                  <span className="font-bold text-stone-800 text-sm">{t('Your Profile Score', 'आपका प्रोफाइल स्कोर')}</span>
                   <span className={`font-black text-xl
                     ${score>=60 ? 'text-emerald-600' : score>=40 ? 'text-orange-600' : 'text-red-600'}`}>
                     {score}%
@@ -690,10 +756,10 @@ export default function OnboardPage() {
                 <p className={`text-xs font-medium
                   ${score>=60 ? 'text-emerald-700' : score>=40 ? 'text-orange-700' : 'text-red-600'}`}>
                   {score >= 60
-                    ? '✅ Your profile will be visible to all matches!'
+                    ? t('✅ Your profile will be visible to all matches!', '✅ आपकी प्रोफाइल सभी मैचों को दिखाई देगी!')
                     : score >= 40
-                      ? '🌟 Profile will be submitted for admin review'
-                      : '⚠️ Add a photo and city for better visibility'}
+                      ? t('🌟 Profile will be submitted for admin review', '🌟 आपकी प्रोफाइल सत्यापन के लिए भेजी जाएगी')
+                      : t('⚠️ Add a photo and city for better visibility', '⚠️ बेहतर परिणाम के लिए फोटो और शहर जोड़ें')}
                 </p>
               </div>
             </div>
@@ -705,7 +771,7 @@ export default function OnboardPage() {
               <button onClick={handleSkip} disabled={saving}
                 className="px-4 py-3 text-stone-400 hover:text-stone-600 text-sm font-medium
                            border border-stone-200 rounded-2xl transition-all hover:border-stone-300">
-                Skip
+                {t('Skip', 'छोड़ें')}
               </button>
             )}
             <button onClick={handleNext}
@@ -716,10 +782,10 @@ export default function OnboardPage() {
                   ? 'bg-[#c2410c] hover:bg-[#9a3412] text-white shadow-lg shadow-orange-200 hover:-translate-y-0.5'
                   : 'bg-stone-100 text-stone-400 cursor-not-allowed'}`}>
               {saving
-                ? <><Loader2 className="w-4 h-4 animate-spin"/> Saving…</>
+                ? <><Loader2 className="w-4 h-4 animate-spin"/> {t('Saving…', 'सेव हो रहा…')}</>
                 : stepIdx === STEPS.length - 1
-                  ? <><Check className="w-4 h-4"/> Submit Profile</>
-                  : <>Save & Continue <ArrowRight className="w-4 h-4"/></>}
+                  ? <><Check className="w-4 h-4"/> {t('Submit Profile', 'प्रोफाइल सबमिट करें')}</>
+                  : <>{t('Save & Continue', 'सेव करें और आगे बढ़ें')} <ArrowRight className="w-4 h-4"/></>}
             </button>
           </div>
         </div>
@@ -736,7 +802,7 @@ export default function OnboardPage() {
         </div>
 
         <p className="text-center text-[11px] text-stone-400 mt-3">
-          💾 Auto-saved · Complete your profile anytime from dashboard
+          💾 {t('Auto-saved · Complete your profile anytime from dashboard', 'ऑटो-सेव चालू · डैशबोर्ड से कभी भी पूरा कर सकते हैं')}
         </p>
       </div>
     </div>

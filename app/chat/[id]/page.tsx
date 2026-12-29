@@ -10,6 +10,7 @@ import {
     UserX, HeartOff, X
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
+import { useLang } from '@/components/LanguageProvider'
 import toast from 'react-hot-toast'
 
 
@@ -38,6 +39,7 @@ interface Profile {
 }
 
 export default function ChatPage() {
+    const { lang, t } = useLang()
     const [showEmoji, setShowEmoji] = useState(false)
     const [showAttach, setShowAttach] = useState(false)
     const router = useRouter()
@@ -155,13 +157,17 @@ export default function ChatPage() {
     }
 
     async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>, type: string) {
-        toast.success(`${type === 'image' ? '📷 Photo' : '📄 Document'} sharing coming soon!`)
+        toast.success(
+            type === 'image'
+                ? t('📷 Photo sharing coming soon!', '📷 फोटो भेजने की सुविधा जल्द आ रही है!')
+                : t('📄 Document sharing coming soon!', '📄 डॉक्यूमेंट भेजने की सुविधा जल्द आ रही है!')
+        )
         setShowAttach(false)
     }
     async function startCall() {
         if (!myProfile || !otherProfile) return
         if (callStatus === 'calling') {
-            toast.error('Call already in progress')
+            toast.error(t('Call already in progress', 'कॉल पहले से चल रही है'))
             return
         }
 
@@ -181,7 +187,7 @@ export default function ChatPage() {
         }).select().single()
 
         if (error) {
-            toast.error('Failed to start call')
+            toast.error(t('Failed to start call', 'कॉल शुरू करने में समस्या आई'))
             setCallStatus('idle')
             callStatusRef.current = 'idle'
             return
@@ -206,7 +212,7 @@ export default function ChatPage() {
         // Open Jitsi
         window.open(roomUrl, '_blank')
 
-        toast.success(`📞 Calling ${otherProfile.name}…`, { duration: 4000 })
+        toast.success(t(`📞 Calling ${otherProfile.name}…`, `📞 ${otherProfile.name} को कॉल कर रहे हैं…`), { duration: 4000 })
 
         // Listen for accept/reject
         if (callChannelRef.current) supabase.removeChannel(callChannelRef.current)
@@ -219,15 +225,15 @@ export default function ChatPage() {
                 (payload) => {
                     const updated = payload.new as any
                     if (updated.status === 'accepted') {
-                        toast.success(`${otherProfile.name} accepted the call! ✅`)
+                        toast.success(t(`${otherProfile.name} accepted the call! ✅`, `${otherProfile.name} ने कॉल उठाई! ✅`))
                         setCallStatus('accepted')
                         callStatusRef.current = 'accepted'
                     } else if (updated.status === 'rejected') {
-                        toast.error(`${otherProfile.name} declined the call`)
+                        toast.error(t(`${otherProfile.name} declined the call`, `${otherProfile.name} ने कॉल अस्वीकार की`))
                         setCallStatus('idle')
                         callStatusRef.current = 'idle'
                     } else if (updated.status === 'missed') {
-                        toast.error('Call not answered')
+                        toast.error(t('Call not answered', 'कॉल का उत्तर नहीं मिला'))
                         setCallStatus('idle')
                         callStatusRef.current = 'idle'
                     }
@@ -277,7 +283,7 @@ export default function ChatPage() {
         }
 
         if (error) {
-            toast.error('Failed to send message')
+            toast.error(t('Failed to send message', 'संदेश भेजने में समस्या आई'))
             setNewMsg(text)
             setSending(false)
             return
@@ -294,21 +300,27 @@ export default function ChatPage() {
     }
 
     async function handleUnmatch() {
-        if (!confirm(`Unmatch with ${otherProfile?.name}? This will delete the chat permanently.`)) return
+        if (!confirm(t(
+            `Unmatch with ${otherProfile?.name}? This will delete the chat permanently.`,
+            `${otherProfile?.name} से अनमैच करें? इससे यह चैट स्थायी रूप से हट जाएगी।`
+        ))) return
         await supabase.from('chats').delete().eq('id', chatId)
         await supabase.from('interests').delete()
             .or(`and(sender_id.eq.${myProfile.id},receiver_id.eq.${otherProfile?.id}),and(sender_id.eq.${otherProfile?.id},receiver_id.eq.${myProfile.id})`)
-        toast.success('Unmatched')
+        toast.success(t('Unmatched', 'अनमैच किया गया'))
         router.push('/chat')
     }
 
     async function handleBlock() {
-        if (!confirm(`Block ${otherProfile?.name}? They won't be able to contact you.`)) return
+        if (!confirm(t(
+            `Block ${otherProfile?.name}? They won't be able to contact you.`,
+            `${otherProfile?.name} को ब्लॉक करें? वे आपसे संपर्क नहीं कर पाएंगे।`
+        ))) return
         await supabase.from('blocks').insert({ blocker_id: myProfile.id, blocked_id: otherProfile?.id })
         await supabase.from('chats').delete().eq('id', chatId)
         await supabase.from('interests').delete()
             .or(`and(sender_id.eq.${myProfile.id},receiver_id.eq.${otherProfile?.id}),and(sender_id.eq.${otherProfile?.id},receiver_id.eq.${myProfile.id})`)
-        toast.success(`${otherProfile?.name} blocked`)
+        toast.success(t(`${otherProfile?.name} blocked`, `${otherProfile?.name} ब्लॉक किए गए`))
         router.push('/chat')
     }
 
@@ -321,9 +333,9 @@ export default function ChatPage() {
         const today = new Date()
         const yesterday = new Date(today)
         yesterday.setDate(yesterday.getDate() - 1)
-        if (d.toDateString() === today.toDateString()) return 'Today'
-        if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-        return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+        if (d.toDateString() === today.toDateString()) return t('Today', 'आज')
+        if (d.toDateString() === yesterday.toDateString()) return t('Yesterday', 'कल')
+        return d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
     }
 
     function groupByDate() {
@@ -351,7 +363,7 @@ export default function ChatPage() {
         <div className="min-h-screen flex items-center justify-center bg-stone-50">
             <div className="text-center">
                 <div className="w-10 h-10 border-2 border-orange-200 border-t-orange-500 rounded-full animate-spin mx-auto mb-3" />
-                <p className="text-stone-400 text-sm">Loading chat…</p>
+                <p className="text-stone-400 text-sm">{t('Loading chat…', 'चैट लोड हो रही है…')}</p>
             </div>
         </div>
     )
@@ -392,8 +404,8 @@ export default function ChatPage() {
                         </div>
                         <p className="text-xs text-stone-400">
                             {isOnline
-                                ? <span className="text-emerald-500 font-medium">Online</span>
-                                : `${otherProfile?.city}, ${otherProfile?.state}`}
+                                ? <span className="text-emerald-500 font-medium">{t('Online', 'ऑनलाइन')}</span>
+                                : `${otherProfile?.city || ''}${otherProfile?.state ? `, ${otherProfile.state}` : ''}`}
                         </p>
                     </div>
                 </button>
@@ -402,7 +414,7 @@ export default function ChatPage() {
                     {isGold && (
                         <button
                             onClick={startCall}
-                            title="Voice call — Gold only"
+                            title={t('Voice call — Gold only', 'वॉइस कॉल — केवल गोल्ड प्लान')}
                             className={`w-9 h-9 rounded-full flex items-center justify-center
                transition-colors flex-shrink-0
                ${callStatus === 'calling'
@@ -423,18 +435,18 @@ export default function ChatPage() {
                                 <button onClick={() => { setShowProfile(true); setShowMenu(false) }}
                                     className="w-full flex items-center gap-3 px-4 py-3 text-sm
                              text-stone-700 hover:bg-stone-50 transition-colors text-left">
-                                    View profile
+                                    {t('View profile', 'प्रोफाइल देखें')}
                                 </button>
                                 <div className="h-px bg-stone-100 mx-3" />
                                 <button onClick={() => { handleUnmatch(); setShowMenu(false) }}
                                     className="w-full flex items-center gap-3 px-4 py-3 text-sm
                              text-orange-600 hover:bg-orange-50 transition-colors text-left">
-                                    <HeartOff className="w-4 h-4" /> Unmatch
+                                    <HeartOff className="w-4 h-4" /> {t('Unmatch', 'अनमैच करें')}
                                 </button>
                                 <button onClick={() => { handleBlock(); setShowMenu(false) }}
                                     className="w-full flex items-center gap-3 px-4 py-3 text-sm
                              text-red-600 hover:bg-red-50 transition-colors text-left">
-                                    <UserX className="w-4 h-4" /> Block and report
+                                    <UserX className="w-4 h-4" /> {t('Block and report', 'ब्लॉक व रिपोर्ट')}
                                 </button>
                             </div>
                         )}
@@ -449,16 +461,16 @@ export default function ChatPage() {
                     <span className="text-xl flex-shrink-0">🎉</span>
                     <div>
                         <p className="text-sm font-semibold text-orange-800">
-                            You matched with {otherProfile?.name}!
+                            {t(`You matched with ${otherProfile?.name}!`, `${otherProfile?.name} के साथ आपका रिश्ता जुड़ा!`)}
                         </p>
-                        <p className="text-xs text-orange-600">Say hello and start your conversation.</p>
+                        <p className="text-xs text-orange-600">{t('Say hello and start your conversation.', 'नमस्ते कहें और बातचीत शुरू करें।')}</p>
                     </div>
                 </div>
             )}
 
             {isBlocked && (
                 <div className="flex-shrink-0 bg-red-50 border-b border-red-100 px-4 py-3">
-                    <p className="text-sm text-red-700 text-center">This conversation is no longer available.</p>
+                    <p className="text-sm text-red-700 text-center">{t('This conversation is no longer available.', 'यह बातचीत अब उपलब्ध नहीं है।')}</p>
                 </div>
             )}
 
@@ -515,7 +527,7 @@ export default function ChatPage() {
                 ))}
                 {messages.length === 0 && !isBlocked && (
                     <div className="text-center py-12">
-                        <p className="text-stone-400 text-sm">No messages yet — say hello! 👋</p>
+                        <p className="text-stone-400 text-sm">{t('No messages yet — say hello! 👋', 'अभी कोई संदेश नहीं — नमस्ते कहें! 👋')}</p>
                     </div>
                 )}
                 <div ref={bottomRef} />
@@ -546,7 +558,7 @@ export default function ChatPage() {
                                 <div className="w-12 h-12 bg-orange-50 rounded-2xl flex items-center justify-center">
                                     <span className="text-xl">📷</span>
                                 </div>
-                                <span className="text-xs text-stone-500">Photo</span>
+                                <span className="text-xs text-stone-500">{t('Photo', 'फोटो')}</span>
                                 <input type="file" accept="image/*" className="hidden"
                                     onChange={e => handleFileUpload(e, 'image')} />
                             </label>
@@ -554,7 +566,7 @@ export default function ChatPage() {
                                 <div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center">
                                     <span className="text-xl">📄</span>
                                 </div>
-                                <span className="text-xs text-stone-500">Document</span>
+                                <span className="text-xs text-stone-500">{t('Document', 'डॉक्यूमेंट')}</span>
                                 <input type="file" accept=".pdf,.doc,.docx" className="hidden"
                                     onChange={e => handleFileUpload(e, 'document')} />
                             </label>
@@ -578,7 +590,7 @@ export default function ChatPage() {
                             onChange={e => setNewMsg(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage() } }}
                             onFocus={() => { setShowEmoji(false); setShowAttach(false) }}
-                            placeholder="Type a message…"
+                            placeholder={t('Type a message…', 'संदेश लिखें…')}
                             className="flex-1 bg-stone-100 border border-transparent rounded-2xl px-4 py-2.5
                    text-sm text-stone-800 outline-none focus:border-orange-300 focus:bg-white
                    transition-all placeholder:text-stone-400"
@@ -608,7 +620,7 @@ export default function ChatPage() {
                 </div>
             ) : (
                 <div className="flex-shrink-0 bg-stone-100 border-t border-stone-200 px-4 py-4 text-center">
-                    <p className="text-stone-500 text-sm">You can no longer send messages here.</p>
+                    <p className="text-stone-500 text-sm">{t('You can no longer send messages here.', 'अब आप यहाँ संदेश नहीं भेज सकते।')}</p>
                 </div>
             )}
 
@@ -620,7 +632,7 @@ export default function ChatPage() {
                           max-h-[85vh] overflow-y-auto"
                         onClick={e => e.stopPropagation()}>
                         <div className="flex items-center justify-between p-5 border-b border-stone-100">
-                            <h3 className="font-bold text-stone-900 text-lg">Profile</h3>
+                            <h3 className="font-bold text-stone-900 text-lg">{t('Profile', 'प्रोफाइल')}</h3>
                             <button onClick={() => setShowProfile(false)}
                                 className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center">
                                 <X className="w-4 h-4 text-stone-600" />
@@ -649,8 +661,8 @@ export default function ChatPage() {
                                         )}
                                     </div>
                                     <p className="text-stone-500 text-sm mt-1">
-                                        {otherProfile.date_of_birth ? `${getAge(otherProfile.date_of_birth)} yrs · ` : ''}
-                                        {otherProfile.city}, {otherProfile.state}
+                                        {otherProfile.date_of_birth ? `${getAge(otherProfile.date_of_birth)} ${t('yrs', 'वर्ष')} · ` : ''}
+                                        {otherProfile.city}{otherProfile.state ? `, ${otherProfile.state}` : ''}
                                     </p>
                                     <div className="flex gap-2 mt-2 flex-wrap">
                                         {otherProfile.occupation && (
@@ -660,17 +672,17 @@ export default function ChatPage() {
                                             </span>
                                         )}
                                         <span className="text-xs bg-green-50 text-green-700 border border-green-200
-                                     px-2.5 py-1 rounded-full font-medium">✓ Verified</span>
+                                     px-2.5 py-1 rounded-full font-medium">✓ {t('Verified', 'सत्यापित')}</span>
                                     </div>
                                 </div>
                             </div>
 
                             <div className="space-y-0 mb-5">
                                 {[
-                                    { label: 'Education', val: otherProfile.education },
-                                    { label: 'Occupation', val: otherProfile.occupation },
-                                    { label: 'Gotra', val: otherProfile.gotra },
-                                    { label: 'Location', val: `${otherProfile.city}, ${otherProfile.state}` },
+                                    { label: t('Education', 'शिक्षा'), val: otherProfile.education },
+                                    { label: t('Occupation', 'व्यवसाय'), val: otherProfile.occupation },
+                                    { label: t('Gotra', 'गोत्र'), val: otherProfile.gotra },
+                                    { label: t('Location', 'स्थान'), val: `${otherProfile.city || ''}${otherProfile.state ? `, ${otherProfile.state}` : ''}` },
                                 ].filter(r => r.val).map(({ label, val }) => (
                                     <div key={label} className="flex items-center justify-between py-3
                                               border-b border-stone-100 last:border-0">
@@ -684,12 +696,12 @@ export default function ChatPage() {
                                 <Link href={`/profiles/${otherProfile.id}`}
                                     className="flex-1 py-3 bg-stone-100 text-stone-700 text-sm font-semibold
                              rounded-xl text-center hover:bg-stone-200 transition-colors">
-                                    Full profile
+                                    {t('Full profile', 'पूरी प्रोफाइल')}
                                 </Link>
                                 <button onClick={() => setShowProfile(false)}
                                     className="flex-1 py-3 bg-orange-500 text-white text-sm font-semibold
                              rounded-xl hover:bg-orange-600 transition-colors">
-                                    Continue chat →
+                                    {t('Continue chat →', 'चैट जारी रखें →')}
                                 </button>
                             </div>
                         </div>
