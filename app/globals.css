@@ -210,3 +210,18 @@
 .card-interactive:active {
   transform: scale(0.985);
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  nav[aria-label="Mobile app navigation"] {
+    display: none !important;
+  }
+}

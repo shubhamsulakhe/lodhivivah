@@ -47,6 +47,8 @@ function DashboardContent() {
   useEffect(() => {
     if (params.get('new')) {
       toast.success(t('Profile submitted! Under review 🎉', 'प्रोफ़ाइल सबमिट हो गई! जाँच में है 🎉'), { duration: 5000 })
+    } else if (params.get('claimed')) {
+      toast.success(t('🎊 Sammelan profile activated! Swipe matches below.', '🎊 सम्मेलन प्रोफ़ाइल सक्रिय हो गई! नीचे रिश्ते देखें।'), { duration: 5500 })
     }
     loadData()
     if (isPushSupported()) {
@@ -341,6 +343,11 @@ function DashboardContent() {
                         : profile.status === 'pending' ? t('⏳ Under Review', '⏳ समीक्षा में')
                           : t('✗ Action Needed', '✗ सुधार आवश्यक')}
                     </span>
+                    {profile.sammelan_verified && (
+                      <span className="text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                        🎊 {t('Sammelan', 'सम्मेलन')}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

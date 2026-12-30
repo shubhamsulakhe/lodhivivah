@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { COMMUNITIES } from '@/lib/communities'
+import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import {
   RefreshCw, Users, Search, Check, X,
-  FileSpreadsheet, ArrowLeft, Plus, Edit3, Loader2
+  FileSpreadsheet, ArrowLeft, Plus, Edit3, Loader2,
+  BookOpen, Copy, MessageCircle, ExternalLink
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -29,10 +31,13 @@ type Registration = {
   mobile: string
   status: string
   created_at: string
+  claim_token?: string
+  claimed_profile_id?: string | null
 }
 
 type EventData = {
   id: string
+  slug: string
   title: string
   title_hindi: string
   description?: string
@@ -308,6 +313,25 @@ export default function AdminEventsPage() {
     toast.success('CSV downloaded! Open in Excel.')
   }
 
+  function buildClaimUrl(r: Registration): string {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.wedly.co.in'
+    return `${origin}/claim/${r.id}${r.claim_token ? `?k=${r.claim_token}` : ''}`
+  }
+
+  function copyClaimLink(r: Registration) {
+    navigator.clipboard.writeText(buildClaimUrl(r))
+    toast.success(`Claim link copied for ${r.name}!`)
+  }
+
+  function openWhatsAppClaim(r: Registration) {
+    const digits = String(r.mobile || '').replace(/\D/g, '').slice(-10)
+    const phone = digits.length === 10 ? `91${digits}` : digits
+    const claimUrl = buildClaimUrl(r)
+    const organizer = selectedEvent?.organizer || 'Wedly Samaj Sammelan'
+    const text = `नमस्ते ${r.name} जी 🙏\n\n*${organizer}* में आपका पंजीयन स्वीकृत हो गया है ✅\n\nअपनी प्रोफाइल को Wedly ऐप पर लाइव करने (फोटो जोड़ने, सुरक्षित चैट व उपयुक्त रिश्ते देखने) के लिए नीचे दिए निजी लिंक पर क्लिक करें:\n${claimUrl}\n\n(आपकी जानकारी पहले से भरी हुई है — बस 1 फोटो जोड़ें!)\n— Team Wedly`
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
+  }
+
   const stats = {
     total: registrations.length,
     yuvak: registrations.filter(r => r.candidate_type === 'युवक').length,
@@ -337,6 +361,13 @@ export default function AdminEventsPage() {
             <p className="text-stone-400 text-sm ml-8">Manage events, dates, registrations & export CSV</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap ml-8 sm:ml-0">
+            <Link
+              href={selectedEvent ? `/admin/events/patrika?eventId=${selectedEvent.id}` : '/admin/events/patrika'}
+              className="flex items-center gap-1.5 text-sm text-[#431407] bg-amber-100 hover:bg-amber-200 border border-amber-300
+                         font-bold px-4 py-2.5 rounded-xl transition-all shadow-sm"
+            >
+              <BookOpen className="w-4 h-4 text-[#c2410c]" /> Patrika PDF / QR
+            </Link>
             <button onClick={openCreateEvent}
               className="flex items-center gap-1.5 text-sm text-white bg-[#c2410c] hover:bg-[#9a3412]
                          font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm">
@@ -380,6 +411,33 @@ export default function AdminEventsPage() {
                 <Edit3 className="w-4 h-4" /> Edit Event / Date
               </button>
             </div>
+            {selectedEvent?.slug && (
+              <div className="mt-3 pt-3 border-t border-orange-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-stone-500">
+                  Public Form URL: <strong className="text-[#7c2d12]">wedly.co.in/events?slug={selectedEvent.slug}</strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.wedly.co.in'
+                      navigator.clipboard.writeText(`${origin}/events?slug=${selectedEvent.slug}`)
+                      toast.success('Event registration link copied!')
+                    }}
+                    className="inline-flex items-center gap-1 bg-orange-50 hover:bg-orange-100 text-[#9a3412] border border-orange-200 px-3 py-1.5 rounded-lg font-semibold"
+                  >
+                    <Copy className="w-3 h-3" /> Copy Form Link
+                  </button>
+                  <Link
+                    href={`/events?slug=${encodeURIComponent(selectedEvent.slug)}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1 bg-white hover:bg-stone-50 text-stone-600 border border-stone-200 px-3 py-1.5 rounded-lg font-semibold"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Open
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -469,6 +527,11 @@ export default function AdminEventsPage() {
                               : 'bg-yellow-50 text-yellow-700 border-yellow-200'}`}>
                           {r.status}
                         </span>
+                        {r.claimed_profile_id && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                            🎊 Claimed on Wedly
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-stone-400 mt-0.5 flex items-center gap-2 flex-wrap">
                         <span>👤 {r.father_name}</span>
@@ -477,7 +540,7 @@ export default function AdminEventsPage() {
                       </div>
                     </div>
 
-                    {/* Quick actions for pending */}
+                    {/* Quick actions */}
                     {r.status === 'pending' && (
                       <div className="flex gap-1.5" onClick={e => e.stopPropagation()}>
                         <button onClick={() => updateRegStatus(r, 'approved')}
@@ -494,31 +557,69 @@ export default function AdminEventsPage() {
                         </button>
                       </div>
                     )}
+                    {r.status === 'approved' && !r.claimed_profile_id && r.claim_token && (
+                      <div className="flex gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                        <button
+                          onClick={() => copyClaimLink(r)}
+                          title="Copy Wedly Claim Link"
+                          className="px-2.5 py-1.5 bg-orange-50 hover:bg-orange-100 text-[#9a3412] border border-orange-200 rounded-xl text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <Copy className="w-3 h-3" /> <span className="hidden sm:inline">Claim Link</span>
+                        </button>
+                        <button
+                          onClick={() => openWhatsAppClaim(r)}
+                          title="Send Claim Invite on WhatsApp"
+                          className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <MessageCircle className="w-3 h-3" /> <span className="hidden sm:inline">Invite</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Expanded details */}
                   {selected?.id === r.id && (
-                    <div className="mt-3 pt-3 border-t border-stone-100 grid grid-cols-2 sm:grid-cols-3 gap-3"
+                    <div className="mt-3 pt-3 border-t border-stone-100 space-y-3"
                       onClick={e => e.stopPropagation()}>
-                      {[
-                        { label: 'पिता', value: r.father_name },
-                        { label: 'माता', value: r.mother_name },
-                        { label: 'जन्मतिथि', value: r.date_of_birth },
-                        { label: 'जन्म स्थान', value: r.birth_place || '—' },
-                        { label: 'जन्म समय', value: r.birth_time || '—' },
-                        { label: 'ऊँचाई', value: r.height || '—' },
-                        { label: 'शिक्षा', value: r.education },
-                        { label: 'व्यवसाय', value: r.occupation },
-                        { label: 'भाई-बहन', value: r.siblings_detail || '—' },
-                        { label: 'पता', value: r.address },
-                        { label: 'मोबाइल', value: r.mobile },
-                        { label: 'पंजीयन तिथि', value: new Date(r.created_at).toLocaleDateString('hi-IN') },
-                      ].map(d => (
-                        <div key={d.label}>
-                          <div className="text-[10px] text-stone-400 font-medium">{d.label}</div>
-                          <div className="text-xs text-stone-700 font-medium">{d.value}</div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {[
+                          { label: 'पिता', value: r.father_name },
+                          { label: 'माता', value: r.mother_name },
+                          { label: 'जन्मतिथि', value: r.date_of_birth },
+                          { label: 'जन्म स्थान', value: r.birth_place || '—' },
+                          { label: 'जन्म समय', value: r.birth_time || '—' },
+                          { label: 'ऊँचाई', value: r.height || '—' },
+                          { label: 'शिक्षा', value: r.education },
+                          { label: 'व्यवसाय', value: r.occupation },
+                          { label: 'भाई-बहन', value: r.siblings_detail || '—' },
+                          { label: 'पता', value: r.address },
+                          { label: 'मोबाइल', value: r.mobile },
+                          { label: 'पंजीयन तिथि', value: new Date(r.created_at).toLocaleDateString('hi-IN') },
+                        ].map(d => (
+                          <div key={d.label}>
+                            <div className="text-[10px] text-stone-400 font-medium">{d.label}</div>
+                            <div className="text-xs text-stone-700 font-medium">{d.value}</div>
+                          </div>
+                        ))}
+                      </div>
+                      {r.status !== 'rejected' && r.claim_token && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-orange-50">
+                          <button
+                            type="button"
+                            onClick={() => copyClaimLink(r)}
+                            className="inline-flex items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-[#9a3412] border border-orange-200 text-xs font-bold px-3 py-1.5 rounded-xl"
+                          >
+                            <Copy className="w-3.5 h-3.5" /> Copy Claim Link
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openWhatsAppClaim(r)}
+                            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> Send WhatsApp Claim Invite
+                          </button>
                         </div>
-                      ))}
+                      )}
                     </div>
                   )}
                 </div>

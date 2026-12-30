@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { unstable_noStore as noStore } from 'next/cache'
 import { getSupabaseAdmin, verifyAdmin } from '@/lib/supabase/admin'
+import { signClaimToken } from '@/lib/eventClaim'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,8 +28,13 @@ export async function GET(
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
+    const withTokens = (data || []).map((reg: Record<string, unknown>) => ({
+      ...reg,
+      claim_token: typeof reg.id === 'string' ? signClaimToken(reg.id) : '',
+    }))
+
     return NextResponse.json(
-      { registrations: data || [] },
+      { registrations: withTokens },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     )
   } catch (error: unknown) {

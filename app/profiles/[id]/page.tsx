@@ -534,6 +534,11 @@ export default function ProfileDetailPage() {
                         🏘️ {communityLabel}
                       </span>
                     )}
+                    {profile.sammelan_verified && (
+                      <span className="inline-flex items-center gap-1 bg-purple-50 text-purple-800 border border-purple-200 text-xs font-bold px-3 py-1 rounded-full">
+                        🎊 {t('Sammelan Verified', 'सम्मेलन सत्यापित')}
+                      </span>
+                    )}
                     {insight.gotraSafe === true && (
                       <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold px-3 py-1 rounded-full">
                         <ShieldCheck className="w-3.5 h-3.5" /> {t('Gotra Safe', 'गोत्र सुरक्षित')}

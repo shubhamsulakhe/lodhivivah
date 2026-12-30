@@ -1,7 +1,7 @@
 'use client'
-import { useState, useRef, useEffect } from 'react'
+import { Suspense, useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import Logo from '@/components/Logo'
 import { useLang } from '@/components/LanguageProvider'
@@ -19,8 +19,11 @@ const TESTIMONIALS = [
   { name: 'Anita & Manish', location: 'Balaghat, MP', text: '"Chat feature made connecting so natural and safe."' },
 ]
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const rawNext = searchParams.get('next') || ''
+  const nextPath = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null
   const { lang, toggleLang, t } = useLang()
   const [step, setStep] = useState<Step>('email')
   const [email, setEmail] = useState('')
@@ -92,10 +95,17 @@ export default function LoginPage() {
 
       if (isReset) { setStep('reset-password'); return }
 
+      if (nextPath) {
+        toast.success(t('Signed in! Continuing…', 'लॉगिन सफल! आगे बढ़ रहे हैं…'))
+        router.push(nextPath)
+        router.refresh()
+        return
+      }
+
       // Check if profile exists
       const { data: profile } = await supabase
         .from('profiles').select('id, onboarding_tier, completeness')
-        .eq('user_id', data.user?.id).single()
+        .eq('user_id', data.user?.id).maybeSingle()
 
       if (!profile) {
         // NEW USER → go to onboarding
@@ -120,7 +130,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.updateUser({ password: newPass })
       if (error) throw error
       toast.success(t('Password reset! ✅', 'पासवर्ड बदल दिया गया! ✅'))
-      router.push('/dashboard'); router.refresh()
+      router.push(nextPath || '/dashboard'); router.refresh()
     } catch (e: any) {
       toast.error(e.message)
     } finally { setLoading(false) }
@@ -134,7 +144,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) throw error
       toast.success(t('Welcome back! 🎉', 'पुनः स्वागत है! 🎉'))
-      router.push('/dashboard'); router.refresh()
+      router.push(nextPath || '/dashboard'); router.refresh()
     } catch (e: any) {
       toast.error(t('Invalid email or password', 'गलत ईमेल या पासवर्ड'))
     } finally { setLoading(false) }
@@ -145,7 +155,9 @@ export default function LoginPage() {
     setLoading(true)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/auth/callback` }
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ''}`
+      }
     })
     if (error) { toast.error(error.message); setLoading(false) }
   }
@@ -442,5 +454,17 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-[#fffaf6] flex items-center justify-center">
+        <div className="w-10 h-10 border-2 border-orange-200 border-t-[#c2410c] rounded-full animate-spin" />
+      </div>
+    }>
+      <LoginContent />
+    </Suspense>
   )
 }
