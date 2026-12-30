@@ -108,7 +108,6 @@ export default function ProfileDetailPage() {
     setActivePhotoIdx(0)
     setImgError(false)
 
-    // If an old accepted interest has no active chat (e.g. post-unmatch cleanup), treat as reset
     setChatId(chat?.id || null)
     if (existingInterest?.status === 'accepted' && !chat?.id) {
       setInterest(null)
@@ -363,230 +362,235 @@ export default function ProfileDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fffaf6]">
+    <div className="min-h-screen bg-[#fffaf6] overflow-x-hidden">
       <Navbar />
-      <div className="pt-16 sm:pt-20">
+      <div className="pt-16">
 
-        {/* HERO */}
-        <div className="relative">
-          <div className="h-36 sm:h-52 bg-gradient-to-br from-[#5c1d0c] via-[#7c2d12] to-[#9a3412] relative overflow-hidden">
-            <div className="absolute inset-0 opacity-[0.08]"
-              style={{ backgroundImage: 'radial-gradient(circle,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize: '20px 20px' }} />
-            <div className="absolute top-0 right-0 w-64 h-64 rounded-full opacity-15 pointer-events-none"
-              style={{ background: 'radial-gradient(circle,#f97316 0%,transparent 70%)', transform: 'translate(20%,-20%)' }} />
-            <div className="absolute top-4 left-4 sm:top-6 sm:left-6">
+        {/* Warm Ivory-Peach Top Header & Integrated Portrait Showcase */}
+        <div className="bg-gradient-to-b from-[#fff1e6] via-[#fff7f0] to-[#fffaf6] border-b border-orange-100/80 pb-5">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-4">
+            {/* Compact Top Action Bar */}
+            <div className="flex items-center justify-between gap-2 mb-4">
               <button onClick={() => router.back()}
-                className="flex items-center gap-1.5 bg-white/20 backdrop-blur-sm text-white
-                           text-xs sm:text-sm font-medium px-3 py-2 rounded-xl border border-white/20
-                           hover:bg-white/30 transition-colors">
-                <ChevronLeft className="w-4 h-4" /> {t('Back', 'वापस')}
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-orange-50 text-[#431407]
+                           text-xs sm:text-sm font-bold px-3 py-2 rounded-xl border border-orange-200/80
+                           shadow-sm transition-colors">
+                <ChevronLeft className="w-4 h-4 text-[#c2410c]" /> {t('Back', 'वापस')}
               </button>
-            </div>
-            <div className="absolute top-4 right-4 sm:top-6 sm:right-6 flex items-center gap-2">
-              <button
-                onClick={() => {
-                  if (navigator.share) {
-                    navigator.share({ title: profile.name, url: window.location.href })
-                  } else {
-                    navigator.clipboard.writeText(window.location.href)
-                    toast.success(t('Link copied!', 'लिंक कॉपी हो गया!'))
-                  }
-                }}
-                aria-label={t('Share', 'शेयर')}
-                className="w-9 h-9 bg-white/20 backdrop-blur-sm rounded-xl flex items-center
-                           justify-center text-white hover:bg-white/30 transition-colors border border-white/20">
-                <Share2 className="w-4 h-4" />
-              </button>
-              <button onClick={() => setShowReport(true)}
-                aria-label={t('Report', 'रिपोर्ट')}
-                className="w-9 h-9 bg-white/20 backdrop-blur-sm rounded-xl flex items-center
-                           justify-center text-white hover:bg-white/30 transition-colors border border-white/20">
-                <Flag className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
 
-          <div className="max-w-4xl mx-auto px-4 sm:px-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4 -mt-14 sm:-mt-20 mb-4 relative z-10">
-              <div className="relative flex-shrink-0">
-                {activePhotoUrl && !imgError ? (
-                  <button
-                    type="button"
-                    onClick={() => setLightboxOpen(true)}
-                    className="relative group block focus:outline-none"
-                    aria-label={t('Zoom photo', 'फोटो बड़ा करें')}
-                  >
-                    <img src={activePhotoUrl} onError={() => setImgError(true)}
-                      className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl sm:rounded-3xl object-cover
-                                 border-4 border-white shadow-xl"
-                      alt={profile.name} />
-                    <span className="absolute top-2 left-2 bg-black/60 text-white text-[10px] font-bold
-                                     px-2 py-0.5 rounded-lg flex items-center gap-1 opacity-90 group-hover:opacity-100">
-                      <ZoomIn className="w-3 h-3" />
-                      {gallery.length > 1 ? `${activePhotoIdx + 1}/${gallery.length}` : t('Zoom', 'देखें')}
-                    </span>
-                  </button>
-                ) : (
-                  <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl sm:rounded-3xl
-                                  border-4 border-white shadow-xl flex items-center justify-center
-                                  text-4xl sm:text-5xl font-black"
-                    style={{ background: `linear-gradient(135deg,${avBg},${avBg}CC)`, color: avColor }}>
-                    {profile.name?.charAt(0)}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    if (navigator.share) {
+                      navigator.share({ title: profile.name, url: window.location.href })
+                    } else {
+                      navigator.clipboard.writeText(window.location.href)
+                      toast.success(t('Link copied!', 'लिंक कॉपी हो गया!'))
+                    }
+                  }}
+                  aria-label={t('Share', 'शेयर')}
+                  className="w-9 h-9 bg-white hover:bg-orange-50 rounded-xl flex items-center
+                             justify-center text-[#7c2d12] transition-colors border border-orange-200/80 shadow-sm">
+                  <Share2 className="w-4 h-4" />
+                </button>
+                <button onClick={() => setShowReport(true)}
+                  aria-label={t('Report', 'रिपोर्ट')}
+                  className="w-9 h-9 bg-white hover:bg-red-50 rounded-xl flex items-center
+                             justify-center text-stone-500 hover:text-red-600 transition-colors border border-orange-200/80 shadow-sm">
+                  <Flag className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Clean Responsive Identity & Multi-Photo Showcase Card */}
+            <div className="bg-white rounded-3xl border border-orange-100 shadow-sm p-4 sm:p-6">
+              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+                {/* Main Portrait with inline multi-photo arrows */}
+                <div className="w-full sm:w-44 flex-shrink-0 flex flex-col items-center">
+                  <div className="relative w-44 h-48 sm:w-44 sm:h-48 rounded-2xl overflow-hidden border-2 border-orange-100 shadow-md bg-stone-100">
+                    {activePhotoUrl && !imgError ? (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxOpen(true)}
+                        className="w-full h-full block focus:outline-none group"
+                        aria-label={t('Zoom photo', 'फोटो बड़ा करें')}
+                      >
+                        <img src={activePhotoUrl} onError={() => setImgError(true)}
+                          className="w-full h-full object-cover block group-hover:scale-105 transition-transform duration-300"
+                          alt={profile.name} />
+                        <span className="absolute top-2 left-2 bg-black/60 text-white text-[10px] font-bold
+                                         px-2 py-0.5 rounded-lg flex items-center gap-1">
+                          <ZoomIn className="w-3 h-3" />
+                          {gallery.length > 1 ? `${activePhotoIdx + 1}/${gallery.length}` : t('Zoom', 'देखें')}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-5xl font-black"
+                        style={{ background: `linear-gradient(135deg,${avBg},${avBg}CC)`, color: avColor }}>
+                        {profile.name?.charAt(0)}
+                      </div>
+                    )}
+
+                    {/* Inline Carousel Arrows when multiple photos exist */}
+                    {gallery.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setActivePhotoIdx(i => (i - 1 + gallery.length) % gallery.length)
+                            setImgError(false)
+                          }}
+                          aria-label={t('Previous photo', 'पिछली फोटो')}
+                          className="absolute left-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center shadow"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setActivePhotoIdx(i => (i + 1) % gallery.length)
+                            setImgError(false)
+                          }}
+                          aria-label={t('Next photo', 'अगली फोटो')}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center shadow"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+
+                    <div className={`absolute bottom-2 right-2 w-7 h-7 rounded-full border-2 border-white flex items-center justify-center shadow-sm bg-emerald-500`}>
+                      <Check className="w-3.5 h-3.5 text-white" />
+                    </div>
                   </div>
-                )}
-                <div className={`absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full border-2 border-white flex items-center justify-center shadow-sm
-                  ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-emerald-500'}`}>
-                  <Check className="w-4 h-4 text-white" />
-                </div>
-              </div>
 
-              <div className="flex-1 pb-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 mb-1">
-                  <h1 className="text-2xl sm:text-3xl font-black text-[#431407]"
-                    style={{ fontFamily: 'Georgia,serif', letterSpacing: '-0.5px' }}>
-                    {profile.name}
-                  </h1>
-                  {profile.plan === 'gold' && (
-                    <span className="flex items-center gap-1 bg-yellow-100 border border-yellow-300
-                                     text-yellow-800 text-xs font-bold px-2.5 py-1 rounded-full">
-                      <Crown className="w-3 h-3 fill-yellow-600" />Gold
-                    </span>
-                  )}
-                  {profile.plan === 'silver' && (
-                    <span className="bg-slate-100 border border-slate-300 text-slate-700
-                                     text-xs font-bold px-2.5 py-1 rounded-full">Silver</span>
-                  )}
-                  {isOnline && (
-                    <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> {t('Online now', 'अभी ऑनलाइन')}
-                    </span>
+                  {/* Fixed-Size Multi-Photo Thumbnail Strip (uses explicit valid w-11 h-11!) */}
+                  {gallery.length > 1 && (
+                    <div className="flex items-center justify-center gap-1.5 mt-2.5 flex-wrap max-w-full">
+                      {gallery.map((url, idx) => (
+                        <button
+                          key={`${url}-${idx}`}
+                          type="button"
+                          onClick={() => { setActivePhotoIdx(idx); setImgError(false) }}
+                          className={`w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 border-2 transition-all bg-stone-100
+                            ${activePhotoIdx === idx
+                              ? 'border-[#c2410c] ring-2 ring-orange-200 scale-105'
+                              : 'border-orange-100 opacity-70 hover:opacity-100'}`}
+                        >
+                          <img src={url} alt={`${profile.name} ${idx + 1}`} className="w-full h-full object-cover block" />
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-stone-500 text-xs sm:text-sm">
-                  {profile.date_of_birth && (
-                    <span className="flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5 text-stone-400" />
-                      {getAge(profile.date_of_birth)} {t('years', 'वर्ष')}
-                    </span>
-                  )}
-                  {profile.height_cm && (
-                    <span>· {profile.height_cm} cm</span>
-                  )}
-                  {(profile.city || profile.state) && (
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-stone-400" />
-                      {[profile.city, profile.state].filter(Boolean).join(', ')}
-                    </span>
-                  )}
-                  {communityLabel && (
-                    <span className="flex items-center gap-1 bg-orange-50 text-orange-700
-                                     border border-orange-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">
-                      🏘️ {communityLabel}
-                    </span>
-                  )}
+
+                {/* Right Identity Meta */}
+                <div className="flex-1 min-w-0 text-center sm:text-left w-full">
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1.5">
+                    <h1 className="text-2xl sm:text-3xl font-black text-[#431407]"
+                      style={{ fontFamily: 'Georgia,serif', letterSpacing: '-0.5px' }}>
+                      {profile.name}
+                    </h1>
+                    {profile.plan === 'gold' && (
+                      <span className="flex items-center gap-1 bg-amber-100 border border-amber-300
+                                       text-amber-900 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                        <Crown className="w-3 h-3 fill-amber-500 text-amber-700" /> Gold
+                      </span>
+                    )}
+                    {profile.plan === 'silver' && (
+                      <span className="bg-slate-100 border border-slate-300 text-slate-700
+                                       text-xs font-bold px-2.5 py-0.5 rounded-full">Silver</span>
+                    )}
+                    {isOnline && (
+                      <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> {t('Online now', 'अभी ऑनलाइन')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1.5 text-stone-500 text-xs sm:text-sm mb-3.5">
+                    {profile.date_of_birth && (
+                      <span className="flex items-center gap-1 font-medium text-stone-700">
+                        <Calendar className="w-3.5 h-3.5 text-[#c2410c]" />
+                        {getAge(profile.date_of_birth)} {t('years', 'वर्ष')}
+                      </span>
+                    )}
+                    {profile.height_cm && (
+                      <span>· {profile.height_cm} cm</span>
+                    )}
+                    {(profile.city || profile.state) && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-[#c2410c]" />
+                        {[profile.city, profile.state].filter(Boolean).join(', ')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 mb-4">
+                    {communityLabel && (
+                      <span className="inline-flex items-center gap-1 bg-orange-50 text-[#9a3412] border border-orange-200 text-xs font-bold px-3 py-1 rounded-full">
+                        🏘️ {communityLabel}
+                      </span>
+                    )}
+                    {insight.gotraSafe === true && (
+                      <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold px-3 py-1 rounded-full">
+                        <ShieldCheck className="w-3.5 h-3.5" /> {t('Gotra Safe', 'गोत्र सुरक्षित')}
+                      </span>
+                    )}
+                    {insight.gotraSafe === false && (
+                      <span className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-1 rounded-full">
+                        ⚠ {t('Same Gotra', 'समान गोत्र')}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Quick Highlight Row right inside top card */}
+                  <div className="grid grid-cols-2 gap-2 text-left">
+                    {[
+                      { label: t('Education', 'शिक्षा'), val: profile.education || t('Not specified', '—') },
+                      { label: t('Profession', 'व्यवसाय'), val: profile.occupation || t('Not specified', '—') },
+                      { label: t('Gotra', 'गोत्र'), val: profile.gotra || t('Not specified', '—') },
+                      { label: t('Match Score', 'मिलान स्कोर'), val: `${insight.score}% ${t('Match', 'मिलान')}` },
+                    ].map(item => (
+                      <div key={item.label} className="bg-[#fffaf6] rounded-xl px-3 py-2 border border-orange-100/80">
+                        <p className="text-[10px] text-stone-400 uppercase font-semibold">{item.label}</p>
+                        <p className="text-xs font-bold text-[#431407] truncate capitalize mt-0.5">{item.val}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
-
-            {/* Thumbnail switcher when profile has multiple gallery photos */}
-            {gallery.length > 1 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-3 no-scrollbar">
-                {gallery.map((url, idx) => (
-                  <button
-                    key={`${url}-${idx}`}
-                    type="button"
-                    onClick={() => { setActivePhotoIdx(idx); setImgError(false) }}
-                    className={`relative w-13 h-13 rounded-xl overflow-hidden flex-shrink-0 border-2 transition-all
-                      ${activePhotoIdx === idx
-                        ? 'border-[#c2410c] ring-2 ring-orange-200'
-                        : 'border-orange-100 opacity-75 hover:opacity-100'}`}
-                  >
-                    <img src={url} alt={`${profile.name} ${idx + 1}`} className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
         {/* MAIN CONTENT */}
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-24 md:pb-16">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 pb-28 md:pb-16">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
 
             {/* LEFT DOSSIER (2 cols) */}
             <div className="lg:col-span-2 space-y-4">
 
-              {/* At-a-glance Highlights Strip + Match Score */}
-              <div className="bg-white rounded-3xl border border-orange-100 p-4 sm:p-5 shadow-sm space-y-4 animate-fade-up">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#7c2d12] to-[#c2410c] text-white flex flex-col items-center justify-center flex-shrink-0 shadow-sm">
-                      <span className="text-sm font-black leading-none">{insight.score}%</span>
-                      <span className="text-[9px] text-orange-200 uppercase mt-0.5">{t('Match', 'मिलान')}</span>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-[#431407]">{t('Compatibility & Gotra Check', 'गोत्र व तालमेल जाँच')}</p>
-                      <div className="flex flex-wrap gap-1.5 mt-1">
-                        {insight.sameCommunity && (
-                          <span className="text-[10px] bg-orange-50 border border-orange-200 text-orange-700 px-2 py-0.5 rounded-full font-semibold">
-                            ✓ {t('Same Samaj', 'समान समाज')}
-                          </span>
-                        )}
-                        {insight.gotraSafe === true && (
-                          <span className="text-[10px] bg-emerald-50 border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-full font-semibold flex items-center gap-0.5">
-                            <ShieldCheck className="w-3 h-3" /> {t('Gotra Safe', 'गोत्र सुरक्षित')}
-                          </span>
-                        )}
-                        {insight.gotraSafe === false && (
-                          <span className="text-[10px] bg-amber-100 border border-amber-300 text-amber-800 px-2 py-0.5 rounded-full font-semibold">
-                            ⚠ {t('Same Gotra', 'समान गोत्र')}
-                          </span>
-                        )}
-                        {insight.sameCity && (
-                          <span className="text-[10px] bg-stone-50 border border-stone-200 text-stone-600 px-2 py-0.5 rounded-full font-semibold">
-                            📍 {t('Same City', 'एक ही शहर')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={handleShareBiodata}
-                      className="flex items-center gap-1.5 bg-[#fffaf6] hover:bg-orange-50 border border-orange-200 text-[#9a3412] text-xs font-bold px-3 py-2 rounded-xl transition-colors"
-                    >
-                      <Share2 className="w-3.5 h-3.5" /> {t('WhatsApp', 'बायोडाटा')}
-                    </button>
-                    <a
-                      href={`/api/biodata-card/${profile.id}`}
-                      download={`wedly-biodata-${(profile.name || 'profile').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`}
-                      className="flex items-center gap-1.5 bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-bold px-3 py-2 rounded-xl transition-colors shadow-sm"
-                    >
-                      <Download className="w-3.5 h-3.5" /> {t('Save Card', 'कार्ड सेव')}
-                    </a>
-                  </div>
-                </div>
-
-                {/* Scannable 4-pill quick highlights */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-orange-50">
-                  {[
-                    { label: t('Education', 'शिक्षा'), val: profile.education || t('Not specified', '—') },
-                    { label: t('Profession', 'व्यवसाय'), val: profile.occupation || t('Not specified', '—') },
-                    { label: t('Gotra', 'गोत्र'), val: profile.gotra || t('Not specified', '—') },
-                    { label: t('Marital Status', 'विवाह स्थिति'), val: profile.marital_status?.replace(/_/g, ' ') || t('Never Married', 'अविवाहित') },
-                  ].map(item => (
-                    <div key={item.label} className="bg-[#fffaf6] rounded-xl px-3 py-2 border border-orange-50">
-                      <p className="text-[10px] text-stone-400 uppercase font-medium">{item.label}</p>
-                      <p className="text-xs font-bold text-[#431407] truncate capitalize mt-0.5">{item.val}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* MOBILE PRIMARY ACTIONS — Accessible immediately without scrolling */}
               <div className="lg:hidden bg-white rounded-3xl border border-orange-200 p-4 shadow-sm animate-fade-up">
                 {renderActionDeck()}
+                <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-orange-50">
+                  <button
+                    onClick={handleShareBiodata}
+                    className="flex items-center justify-center gap-1.5 bg-[#fffaf6] hover:bg-orange-50 border border-orange-200 text-[#9a3412] text-xs font-bold py-2.5 rounded-xl transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5" /> {t('WhatsApp', 'बायोडाटा')}
+                  </button>
+                  <a
+                    href={`/api/biodata-card/${profile.id}`}
+                    download={`wedly-biodata-${(profile.name || 'profile').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`}
+                    className="flex items-center justify-center gap-1.5 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#7c2d12] text-xs font-bold py-2.5 rounded-xl transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" /> {t('Save Card', 'कार्ड सेव')}
+                  </a>
+                </div>
               </div>
 
               {/* Interactive Dossier Tabs — Eliminates long scrolling */}
@@ -699,33 +703,36 @@ export default function ProfileDetailPage() {
               </div>
             </div>
 
-            {/* RIGHT SIDEBAR (Desktop Sticky Actions + Safety) */}
+            {/* RIGHT SIDEBAR (Desktop Sticky Actions + Share + Safety) */}
             <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
               <div className="hidden lg:block bg-white rounded-3xl border border-orange-100 shadow-sm overflow-hidden">
-                <div className="h-2 bg-gradient-to-r from-[#7c2d12] via-[#c2410c] to-[#f97316]" />
-                <div className="p-5">
-                  <div className="text-center mb-4 pb-4 border-b border-stone-100">
-                    <div className="font-black text-stone-900 text-base" style={{ fontFamily: 'Georgia,serif' }}>
+                <div className="h-2 bg-gradient-to-r from-[#ea580c] via-[#c2410c] to-amber-400" />
+                <div className="p-5 space-y-4">
+                  <div className="text-center pb-4 border-b border-stone-100">
+                    <div className="font-black text-[#431407] text-base" style={{ fontFamily: 'Georgia,serif' }}>
                       {profile.name?.split(' ')[0]}
                     </div>
                     <div className="text-stone-400 text-xs mt-1">
                       {profile.date_of_birth ? `${getAge(profile.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
                       {profile.city ? ` · ${profile.city}` : ''}
                     </div>
-                    <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
-                      <span className="flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700
-                                       border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
-                        <Check className="w-2.5 h-2.5" /> {t('Verified', 'सत्यापित')}
-                      </span>
-                      {communityLabel && (
-                        <span className="text-[10px] bg-orange-50 text-orange-700 border border-orange-200
-                                         px-2 py-0.5 rounded-full font-semibold">
-                          {communityLabel}
-                        </span>
-                      )}
-                    </div>
                   </div>
                   {renderActionDeck()}
+                  <div className="grid grid-cols-2 gap-2 pt-3 border-t border-stone-100">
+                    <button
+                      onClick={handleShareBiodata}
+                      className="flex items-center justify-center gap-1.5 bg-[#fffaf6] hover:bg-orange-50 border border-orange-200 text-[#9a3412] text-xs font-bold py-2 rounded-xl transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> {t('WhatsApp', 'बायोडाटा')}
+                    </button>
+                    <a
+                      href={`/api/biodata-card/${profile.id}`}
+                      download={`wedly-biodata-${(profile.name || 'profile').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`}
+                      className="flex items-center justify-center gap-1.5 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#7c2d12] text-xs font-bold py-2 rounded-xl transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" /> {t('Card PNG', 'कार्ड सेव')}
+                    </a>
+                  </div>
                 </div>
               </div>
 

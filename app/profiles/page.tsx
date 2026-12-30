@@ -6,12 +6,13 @@ import { Notifications } from '@/lib/notifications'
 import { computeMatchInsight } from '@/lib/matchScore'
 import { useLang } from '@/components/LanguageProvider'
 import { useOnlineUsers } from '@/components/PresenceProvider'
+import MatchCardDeck, { DeckMatchItem } from '@/components/MatchCardDeck'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import Link from 'next/link'
 import {
   Search, SlidersHorizontal, Heart, Crown, X,
-  Check, ShieldCheck, MessageCircle, Sparkles
+  Check, ShieldCheck, MessageCircle, Layers, LayoutGrid
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import { UpgradeBar } from '@/components/PremiumNudge'
@@ -31,7 +32,7 @@ const COMMUNITIES = [
 ]
 
 type QuickChip = 'all' | 'same_city' | 'same_state' | 'gotra_safe' | 'govt' | 'tech' | 'medical' | 'business'
-type SortMode = 'best' | 'online' | 'featured'
+type SortMode = 'best' | 'online'
 
 export default function ProfilesPage() {
   const router = useRouter()
@@ -47,6 +48,7 @@ export default function ProfilesPage() {
   const [community, setCommunity] = useState('all')
   const [quickChip, setQuickChip] = useState<QuickChip>('all')
   const [sortBy, setSortBy] = useState<SortMode>('best')
+  const [viewMode, setViewMode] = useState<'grid' | 'swipe'>('grid')
   const [showFilters, setShowFilters] = useState(false)
   const [sentInterests, setSentInterests] = useState<Set<string>>(new Set())
   const [receivedFrom, setReceivedFrom] = useState<Set<string>>(new Set())
@@ -175,14 +177,15 @@ export default function ProfilesPage() {
     setLoading(false)
   }
 
-  async function sendInterest(receiverId: string) {
-    if (!myProfile || sending) return
+  async function sendInterest(receiverId: string): Promise<boolean> {
+    if (!myProfile || sending) return false
+    if (sentInterests.has(receiverId)) return true
 
     const plan = myProfile?.plan || 'free'
     const isSilver = plan === 'silver' || plan === 'gold'
     if (!isSilver && sentInterests.size >= 2) {
       toast.error(t('Daily limit reached! Upgrade to Silver for unlimited interests.', 'आज की सीमा पूरी! असीमित प्रस्ताव के लिए Silver लें।'), { duration: 4000 })
-      return
+      return false
     }
 
     setSending(receiverId)
@@ -194,9 +197,14 @@ export default function ProfilesPage() {
       setSentInterests(p => new Set(Array.from(p).concat(receiverId)))
       toast.success(t('Interest sent! 💝', 'प्रस्ताव भेजा गया! 💝'))
       await Notifications.interestReceived(receiverId, myProfile.name, myProfile.id)
+      return true
     } catch (e: any) {
-      if (e.message?.includes('unique')) toast.error(t('Interest already sent!', 'प्रस्ताव पहले ही भेजा जा चुका है!'))
-      else toast.error(t('Failed to send interest', 'प्रस्ताव भेजने में समस्या आई'))
+      if (e.message?.includes('unique')) {
+        toast.error(t('Interest already sent!', 'प्रस्ताव पहले ही भेजा जा चुका है!'))
+        return true
+      }
+      toast.error(t('Failed to send interest', 'प्रस्ताव भेजने में समस्या आई'))
+      return false
     } finally { setSending(null) }
   }
 
@@ -209,6 +217,25 @@ export default function ProfilesPage() {
   const visibleCount = isLimited ? Math.min(filtered.length, 10) : filtered.length
   const visibleProfiles = filtered.slice(0, visibleCount)
   const onlineCount = filtered.filter(p => onlineUsers.has(p.id)).length
+
+  const deckItems: DeckMatchItem[] = visibleProfiles.map((p, idx) => ({
+    id: p.id,
+    name: p.name,
+    photo_url: p.photo_url,
+    gender: p.gender,
+    date_of_birth: p.date_of_birth,
+    city: p.city,
+    state: p.state,
+    occupation: p.occupation,
+    education: p.education,
+    community: p.community,
+    plan: p.plan,
+    score: p._insight?.score,
+    gotraSafe: p._insight?.gotraSafe,
+    chatId: chatByPartner[p.id] || null,
+    isSent: sentInterests.has(p.id),
+    isBlurred: isLimited && idx >= 6,
+  }))
 
   const avatarColors: Record<string, [string, string]> = {
     A: ['#fce7f3', '#9d174d'], B: ['#ede9fe', '#4c1d95'], C: ['#d1fae5', '#065f46'],
@@ -257,10 +284,30 @@ export default function ProfilesPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Swipe vs Grid View Switcher */}
+            <div className="inline-flex bg-white border border-orange-200 rounded-xl p-0.5 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setViewMode('swipe')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors
+                  ${viewMode === 'swipe' ? 'bg-[#c2410c] text-white' : 'text-stone-600 hover:text-[#7c2d12]'}`}
+              >
+                <Layers className="w-3.5 h-3.5" /> {t('Swipe', 'स्वाइप')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors
+                  ${viewMode === 'grid' ? 'bg-[#c2410c] text-white' : 'text-stone-600 hover:text-[#7c2d12]'}`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" /> {t('Grid', 'ग्रिड')}
+              </button>
+            </div>
+
             {!showAllComms && (
               <Link href="/premium"
-                className="text-[11px] bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#9a3412] px-3 py-1.5 rounded-full font-bold transition-colors">
-                🏘️ {myProfile?.community?.replace(/_/g, ' ') || t('Your Community', 'आपका समाज')} · {t('All Samaj ↗', 'सभी समाज ↗')}
+                className="hidden sm:inline-flex text-[11px] bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#9a3412] px-3 py-2 rounded-xl font-bold transition-colors">
+                🏘️ {myProfile?.community?.replace(/_/g, ' ') || t('Your Community', 'आपका समाज')} · {t('All ↗', 'सभी ↗')}
               </Link>
             )}
           </div>
@@ -269,7 +316,7 @@ export default function ProfilesPage() {
         {/* Search + Sort + Quick Chips */}
         <div className="bg-white rounded-3xl border border-orange-100 shadow-sm p-3.5 sm:p-4 mb-5 space-y-3">
           <div className="flex gap-2">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-300" />
               <input value={search} onChange={e => setSearch(e.target.value)}
                 placeholder={t('Search name, city, education, job…', 'नाम, शहर, शिक्षा या कार्य खोजें…')}
@@ -286,7 +333,6 @@ export default function ProfilesPage() {
           </div>
 
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            {/* 1-tap quick chips */}
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 flex-1 min-w-0">
               {quickChips.map(chip => (
                 <button
@@ -302,17 +348,16 @@ export default function ProfilesPage() {
               ))}
             </div>
 
-            {/* Sort switcher */}
             <div className="inline-flex bg-[#fffaf6] border border-orange-100 rounded-xl p-0.5 flex-shrink-0">
               {[
-                { id: 'best' as SortMode, label: t('Best Match', 'सर्वश्रेष्ठ'), icon: Sparkles },
+                { id: 'best' as SortMode, label: t('Best Match', 'सर्वश्रेष्ठ') },
                 { id: 'online' as SortMode, label: t('Online', 'ऑनलाइन') },
               ].map(s => (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => setSortBy(s.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors
                     ${sortBy === s.id ? 'bg-white text-[#c2410c] shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
                 >
                   {s.label}
@@ -417,6 +462,20 @@ export default function ProfilesPage() {
               {t('Reset Filters', 'फ़िल्टर रीसेट करें')}
             </button>
           </div>
+        ) : viewMode === 'swipe' ? (
+          <div className="py-2 animate-fade-up">
+            <MatchCardDeck
+              items={deckItems}
+              mode="discover"
+              onlineUsers={onlineUsers}
+              busyId={sending}
+              onPrimaryAction={(item) => sendInterest(item.id)}
+              emptyTitle={t('You reviewed all profiles here!', 'आपने सभी प्रोफ़ाइल देख ली हैं!')}
+              emptySubtitle={t('Reset filters or switch back to Grid view to revisit any match.', 'फ़िल्टर बदलें या सभी को देखने के लिए ग्रिड चुनें।')}
+              onEmptyActionLabel={t('Switch to Grid View', 'ग्रिड देखें')}
+              onEmptyAction={() => setViewMode('grid')}
+            />
+          </div>
         ) : (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 animate-fade-up">
@@ -460,7 +519,6 @@ export default function ProfilesPage() {
                         </div>
                       )}
 
-                      {/* Top left: Online or Verified */}
                       {!isBlurred && isOnline ? (
                         <div className="absolute top-2.5 left-2.5 bg-emerald-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> {t('Online', 'ऑनलाइन')}
@@ -471,7 +529,6 @@ export default function ProfilesPage() {
                         </div>
                       )}
 
-                      {/* Top right: Gold + Match Score */}
                       {!isBlurred && (
                         <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
                           {p.plan === 'gold' && (
@@ -488,7 +545,6 @@ export default function ProfilesPage() {
                         </div>
                       )}
 
-                      {/* Bottom overlay identity */}
                       {!isBlurred && (
                         <div className="absolute bottom-2.5 left-2.5 right-2.5 text-white">
                           {p._insight?.gotraSafe === true && (
@@ -559,29 +615,29 @@ export default function ProfilesPage() {
 
             {/* Premium upsell */}
             {isLimited && filtered.length > 6 && (
-              <div className="mt-8 bg-gradient-to-br from-[#5c1d0c] to-[#9a3412] rounded-3xl p-6 sm:p-8 text-center">
-                <Crown className="w-8 h-8 text-yellow-400 fill-yellow-400 mx-auto mb-3" />
-                <h3 className="text-white font-black text-lg mb-2"
+              <div className="mt-8 bg-gradient-to-br from-[#fff5eb] via-white to-amber-50 border-2 border-orange-200 rounded-3xl p-6 sm:p-8 text-center shadow-sm">
+                <Crown className="w-8 h-8 text-amber-500 fill-amber-400 mx-auto mb-3" />
+                <h3 className="text-[#431407] font-black text-lg mb-2"
                   style={{ fontFamily: 'Georgia,serif' }}>
                   {filtered.length - 6}+ {t('more profiles waiting', 'और प्रोफ़ाइल उपलब्ध हैं')}
                 </h3>
-                <p className="text-orange-100/80 text-sm mb-2">
+                <p className="text-stone-600 text-sm mb-2">
                   {t('Upgrade to Silver — unlimited profiles, clear photos, view contacts.', 'Silver लें — असीमित प्रोफ़ाइल, स्पष्ट फोटो और संपर्क नंबर।')}
                 </p>
-                <p className="text-orange-200/70 text-xs mb-5">
+                <p className="text-stone-400 text-xs mb-5">
                   {t('Gold members browse all 11+ communities across India', 'Gold सदस्य भारत के सभी 11+ समाजों की प्रोफ़ाइल देख सकते हैं')}
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
                   <Link href="/premium?plan=silver"
-                    className="inline-flex items-center justify-center gap-2 bg-white text-[#7c2d12]
-                               font-bold px-6 py-3 rounded-2xl transition-colors text-sm hover:bg-orange-50">
+                    className="inline-flex items-center justify-center gap-2 bg-[#c2410c] text-white
+                               font-bold px-6 py-3 rounded-2xl transition-colors text-sm hover:bg-[#9a3412]">
                     💎 Silver — ₹199/{t('mo', 'माह')}
                   </Link>
                   <Link href="/premium?plan=gold"
-                    className="inline-flex items-center justify-center gap-2 bg-orange-500
-                               hover:bg-orange-400 text-white font-bold px-6 py-3 rounded-2xl
+                    className="inline-flex items-center justify-center gap-2 bg-amber-100 hover:bg-amber-200
+                               text-[#431407] border border-amber-300 font-bold px-6 py-3 rounded-2xl
                                transition-colors text-sm">
-                    <Crown className="w-4 h-4" /> Gold — ₹399/{t('mo', 'माह')}
+                    <Crown className="w-4 h-4 text-amber-700" /> Gold — ₹399/{t('mo', 'माह')}
                   </Link>
                 </div>
               </div>
@@ -590,7 +646,7 @@ export default function ProfilesPage() {
         )}
       </div>
 
-      {isLimited && !loading && profiles.length > 0 && (
+      {isLimited && !loading && profiles.length > 0 && viewMode === 'grid' && (
         <UpgradeBar
           message={t(
             `${filtered.length - Math.min(filtered.length, 6)} profiles hidden · Upgrade to Silver to see all`,

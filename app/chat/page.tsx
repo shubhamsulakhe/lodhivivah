@@ -185,32 +185,32 @@ export default function ChatListPage() {
                 <div className="bg-white sm:rounded-3xl border-b sm:border border-orange-100 shadow-sm overflow-hidden">
 
                     {/* Top bar */}
-                    <div className="px-4 sm:px-5 pt-5 pb-4 bg-gradient-to-br from-[#5c1d0c] via-[#7c2d12] to-[#9a3412]">
+                    <div className="px-4 sm:px-5 pt-5 pb-4 bg-gradient-to-br from-[#fff3e6] via-[#fffaf6] to-[#ffedd5]/75 border-b border-orange-100">
                         <div className="flex items-center justify-between mb-4">
                             <div>
-                                <h1 className="text-white font-black text-xl tracking-tight" style={{ fontFamily: 'Georgia,serif' }}>
+                                <h1 className="text-[#431407] font-black text-xl tracking-tight" style={{ fontFamily: 'Georgia,serif' }}>
                                     {t('Messages', 'संदेश')}
                                 </h1>
-                                <p className="text-orange-200/80 text-xs mt-0.5">
+                                <p className="text-[#9a3412]/75 text-xs mt-0.5 font-medium">
                                     {chats.filter(c => c.unread_count > 0).length} {t('unread conversations', 'अपठित बातचीत')}
                                 </p>
                             </div>
-                            <div className="w-9 h-9 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center">
-                                <MessageCircle className="w-4 h-4 text-white" />
+                            <div className="w-9 h-9 rounded-2xl bg-white border border-orange-200 flex items-center justify-center shadow-sm">
+                                <MessageCircle className="w-4 h-4 text-[#c2410c]" />
                             </div>
                         </div>
 
                         {/* Search */}
                         <div className="relative">
-                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-orange-200/70" />
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
                             <input
                                 type="text"
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 placeholder={t('Search name or city…', 'नाम या शहर खोजें…')}
-                                className="w-full bg-white/15 border border-white/20 text-white placeholder:text-orange-100/60
+                                className="w-full bg-white border border-orange-200 text-stone-800 placeholder:text-stone-400
                                            rounded-2xl pl-10 pr-4 py-2.5 text-sm outline-none
-                                           focus:bg-white/25 focus:border-white/40 transition-all"
+                                           focus:border-[#c2410c] focus:ring-2 focus:ring-orange-100 transition-all"
                             />
                         </div>
                     </div>

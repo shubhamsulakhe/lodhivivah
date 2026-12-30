@@ -7,6 +7,7 @@ import { computeMatchInsight } from '@/lib/matchScore'
 import { isPushSupported, hasActivePushSubscription, subscribeToPush, getPushErrorMessage } from '@/lib/pushClient'
 import { useLang } from '@/components/LanguageProvider'
 import { useOnlineUsers } from '@/components/PresenceProvider'
+import MatchCardDeck, { DeckMatchItem } from '@/components/MatchCardDeck'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import Link from 'next/link'
@@ -15,7 +16,7 @@ import {
   AlertCircle, Users, ArrowRight, Clock,
   MessageCircle, Sparkles, Check, X,
   BellRing, CalendarHeart, ShieldCheck, Download,
-  Search, ChevronRight
+  Search, ChevronRight, Layers, LayoutGrid
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import toast from 'react-hot-toast'
@@ -38,6 +39,8 @@ function DashboardContent() {
   const [sentIds, setSentIds] = useState<Set<string>>(new Set())
   const [sendingId, setSendingId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('matches')
+  const [matchView, setMatchView] = useState<'deck' | 'grid'>('deck')
+  const [receivedView, setReceivedView] = useState<'deck' | 'list'>('deck')
   const [showPushCard, setShowPushCard] = useState(false)
   const [enablingPush, setEnablingPush] = useState(false)
 
@@ -63,7 +66,7 @@ function DashboardContent() {
 
     const [{ data: recv }, { data: sentData }, { data: chatData }] = await Promise.all([
       supabase.from('interests')
-        .select('*, sender:sender_id(id,name,photo_url,education,city,date_of_birth,gender,community,occupation)')
+        .select('*, sender:sender_id(id,name,photo_url,education,city,state,date_of_birth,gender,community,occupation,plan,gotra)')
         .eq('receiver_id', prof.id).order('created_at', { ascending: false }).limit(25),
       supabase.from('interests')
         .select('*, receiver:receiver_id(id,name,photo_url,education,city,date_of_birth,gender,community,occupation)')
@@ -80,9 +83,8 @@ function DashboardContent() {
 
     setInterests(recvList)
     setSent(sentList)
-    setSentIds(new Set(sentList.map((s: any) => s.receiver_id)))
+    setSentIds(new Set(sentList.filter((s: any) => s.status !== 'rejected').map((s: any) => s.receiver_id)))
 
-    // Map chats by partner ID and hydrate partner names/photos
     const partnerMap: Record<string, string> = {}
     const partnerIds = Array.from(new Set(rawChats.map((c: any) => {
       const otherId = c.user1_id === prof.id ? c.user2_id : c.user1_id
@@ -105,7 +107,6 @@ function DashboardContent() {
       setChats([])
     }
 
-    // Opposite-gender recommended matches
     const oppositeGender = prof.gender === 'male' ? 'female' : 'male'
     let recQuery = supabase
       .from('profiles')
@@ -115,7 +116,7 @@ function DashboardContent() {
       .neq('user_id', user.id)
       .order('is_premium', { ascending: false })
       .order('completeness', { ascending: false })
-      .limit(12)
+      .limit(16)
 
     if (prof.plan !== 'gold' && prof.community) {
       recQuery = recQuery.eq('community', prof.community)
@@ -126,7 +127,7 @@ function DashboardContent() {
       const scored = recProfiles
         .map(p => ({ ...p, _insight: computeMatchInsight(prof, p) }))
         .sort((a, b) => b._insight.score - a._insight.score)
-        .slice(0, 8)
+        .slice(0, 12)
       setRecommended(scored)
     }
   }
@@ -144,36 +145,46 @@ function DashboardContent() {
     }
   }
 
-  async function respondToInterest(interestId: string, status: 'accepted' | 'rejected', senderId?: string) {
-    const { error } = await supabase.from('interests').update({ status }).eq('id', interestId)
-    if (error) { toast.error(t('Error occurred', 'कुछ गड़बड़ हुई')); return }
-    toast.success(status === 'accepted' ? t('Interest Accepted! 💝', 'प्रस्ताव स्वीकार हुआ! 💝') : t('Interest Declined', 'प्रस्ताव अस्वीकार किया'))
-
-    if (status === 'accepted' && senderId && profile) {
-      const { data: existing } = await supabase.from('chats').select('id')
-        .or(`and(user1_id.eq.${profile.id},user2_id.eq.${senderId}),and(user1_id.eq.${senderId},user2_id.eq.${profile.id})`)
-        .maybeSingle()
-      if (!existing) {
-        const { data: chatData, error: chatErr } = await supabase.from('chats').insert({
-          user1_id: profile.id, user2_id: senderId,
-          last_message_at: new Date().toISOString(),
-        }).select('id').single()
-
-        if (!chatErr) toast.success(t('💬 Chat unlocked! Say hello now.', '💬 चैट खुल गई! नमस्ते कहें।'), { duration: 4000 })
-        await Notifications.interestAccepted(senderId, profile.name, chatData?.id || '')
+  async function respondToInterest(interestId: string, status: 'accepted' | 'rejected', senderId?: string): Promise<boolean> {
+    setSendingId(senderId || interestId)
+    try {
+      const { error } = await supabase.from('interests').update({ status }).eq('id', interestId)
+      if (error) {
+        toast.error(t('Error occurred', 'कुछ गड़बड़ हुई'))
+        return false
       }
+      toast.success(status === 'accepted' ? t('Interest Accepted! 💝', 'प्रस्ताव स्वीकार हुआ! 💝') : t('Interest Declined', 'प्रस्ताव अस्वीकार किया'))
+
+      if (status === 'accepted' && senderId && profile) {
+        const { data: existing } = await supabase.from('chats').select('id')
+          .or(`and(user1_id.eq.${profile.id},user2_id.eq.${senderId}),and(user1_id.eq.${senderId},user2_id.eq.${profile.id})`)
+          .maybeSingle()
+        if (!existing) {
+          const { data: chatData, error: chatErr } = await supabase.from('chats').insert({
+            user1_id: profile.id, user2_id: senderId,
+            last_message_at: new Date().toISOString(),
+          }).select('id').single()
+
+          if (!chatErr) toast.success(t('💬 Chat unlocked! Say hello now.', '💬 चैट खुल गई! नमस्ते कहें।'), { duration: 4000 })
+          await Notifications.interestAccepted(senderId, profile.name, chatData?.id || '')
+        }
+      }
+      await loadData()
+      return true
+    } finally {
+      setSendingId(null)
     }
-    loadData()
   }
 
-  async function sendQuickInterest(receiverId: string) {
-    if (!profile || sendingId || sentIds.has(receiverId)) return
+  async function sendQuickInterest(receiverId: string): Promise<boolean> {
+    if (!profile || sendingId) return false
+    if (sentIds.has(receiverId)) return true
     const plan = profile?.plan || 'free'
     const isSilver = plan === 'silver' || plan === 'gold'
     if (!isSilver && sentIds.size >= 2) {
-      toast.error(t('Free plan limit (2/day) reached — upgrade for unlimited interests.', 'मुफ्त सीमा पूरी! असीमित प्रस्ताव के लिए Silver लें।'))
-      router.push('/premium')
-      return
+      toast.error(t('Free limit reached (2/day) — upgrade for unlimited interests.', 'मुफ्त सीमा पूरी! असीमित प्रस्ताव के लिए Silver लें।'))
+      router.push('/premium?plan=silver')
+      return false
     }
     setSendingId(receiverId)
     try {
@@ -185,9 +196,14 @@ function DashboardContent() {
       toast.success(t('Interest sent! 💝', 'प्रस्ताव भेजा गया! 💝'))
       await Notifications.interestReceived(receiverId, profile.name, profile.id)
       loadData()
+      return true
     } catch (e: any) {
-      if (e?.message?.includes('unique')) toast.error(t('Interest already sent', 'प्रस्ताव पहले ही भेजा जा चुका है'))
-      else toast.error(t('Could not send interest', 'प्रस्ताव भेजने में समस्या आई'))
+      if (e?.message?.includes('unique')) {
+        toast.error(t('Interest already sent', 'प्रस्ताव पहले ही भेजा जा चुका है'))
+        return true
+      }
+      toast.error(t('Could not send interest', 'प्रस्ताव भेजने में समस्या आई'))
+      return false
     } finally {
       setSendingId(null)
     }
@@ -215,13 +231,13 @@ function DashboardContent() {
 
   function getAvatarStyle(gender: string) {
     if (gender === 'female') return { background: '#fce7f3', color: '#9d174d' }
-    return { background: '#dbeafe', color: '#1e40af' }
+    return { background: '#ffedd5', color: '#9a3412' }
   }
 
   if (loading) return (
     <><Navbar />
       <div className="min-h-screen flex items-center justify-center pt-20 bg-[#fffaf6]">
-        <div className="w-10 h-10 border-2 border-orange-200 border-t-orange-500 rounded-full animate-spin" />
+        <div className="w-10 h-10 border-2 border-orange-200 border-t-[#c2410c] rounded-full animate-spin" />
       </div></>
   )
 
@@ -229,103 +245,153 @@ function DashboardContent() {
   const pendingReceived = interests.filter(i => i.status === 'pending')
   const acceptedCount = interests.filter(i => i.status === 'accepted').length + sent.filter(i => i.status === 'accepted').length
 
+  const matchDeckItems: DeckMatchItem[] = recommended.map(p => ({
+    id: p.id,
+    name: p.name,
+    photo_url: p.photo_url,
+    gender: p.gender,
+    date_of_birth: p.date_of_birth,
+    city: p.city,
+    state: p.state,
+    occupation: p.occupation,
+    education: p.education,
+    community: p.community,
+    plan: p.plan,
+    score: p._insight?.score,
+    gotraSafe: p._insight?.gotraSafe,
+    chatId: chatByPartner[p.id] || null,
+    isSent: sentIds.has(p.id),
+  }))
+
+  const receivedDeckItems: DeckMatchItem[] = pendingReceived
+    .filter(item => Boolean(item.sender))
+    .map(item => {
+      const s = item.sender
+      const ins = computeMatchInsight(profile, s)
+      return {
+        id: s.id,
+        interestId: item.id,
+        name: s.name,
+        photo_url: s.photo_url,
+        gender: s.gender,
+        date_of_birth: s.date_of_birth,
+        city: s.city,
+        state: s.state,
+        occupation: s.occupation,
+        education: s.education,
+        community: s.community,
+        plan: s.plan,
+        score: ins.score,
+        gotraSafe: ins.gotraSafe,
+      }
+    })
+
   return (
     <div className="min-h-screen bg-[#fffaf6] pb-24 md:pb-10">
       <Navbar />
 
-      {/* Compact App Identity Header */}
-      <div className="pt-16 bg-gradient-to-br from-[#5c1d0c] via-[#7c2d12] to-[#9a3412] relative overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.07]"
-          style={{ backgroundImage: 'radial-gradient(circle,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize: '22px 22px' }} />
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-6 relative z-10">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              {profile.photo_url ? (
-                <img src={profile.photo_url}
-                  className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-amber-200/60 shadow-md flex-shrink-0"
-                  alt="" />
-              ) : (
-                <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl bg-white/20 flex items-center justify-center
-                                text-2xl font-black text-white flex-shrink-0"
-                  style={{ fontFamily: 'Georgia,serif' }}>
-                  {profile.name?.charAt(0)}
-                </div>
-              )}
-              <div className="min-w-0">
-                <p className="text-orange-200/85 text-[11px]">{t('Namaste,', 'नमस्ते,')}</p>
-                <h1 className="text-white font-black text-lg sm:text-2xl truncate" style={{ fontFamily: 'Georgia,serif' }}>
-                  {profile.name}
-                </h1>
-                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                  {profile.is_premium ? (
-                    <span className="flex items-center gap-1 bg-yellow-400/20 text-yellow-300
-                                     text-[10px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full">
-                      <Crown className="w-3 h-3 fill-yellow-300" /> {profile.plan?.toUpperCase()}
-                    </span>
+      {/* Luminous Warm Ivory-Peach Identity Header (replaces heavy dark banner) */}
+      <div className="pt-16 bg-gradient-to-b from-[#fff1e6] via-[#fff7f0] to-[#fffaf6] relative overflow-hidden">
+        <div
+          className="absolute -top-24 -right-24 w-72 h-72 rounded-full pointer-events-none opacity-55"
+          style={{ background: 'radial-gradient(circle, rgba(251,146,60,0.22) 0%, transparent 70%)' }}
+        />
+
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-2 relative z-10">
+          <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-orange-200/75 shadow-sm p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Avatar + Name + Badges */}
+              <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border-2 border-orange-200 shadow-sm flex-shrink-0 bg-orange-50">
+                  {profile.photo_url ? (
+                    <img src={profile.photo_url} className="w-full h-full object-cover block" alt={profile.name} />
                   ) : (
-                    <Link href="/premium"
-                      className="flex items-center gap-1 bg-amber-300 text-[#431407] hover:bg-amber-200
-                                 text-[10px] sm:text-xs font-black px-2.5 py-0.5 rounded-full transition-colors">
-                      <Crown className="w-3 h-3" /> {t('Free · Upgrade', 'मुफ्त · अपग्रेड')}
-                    </Link>
+                    <div
+                      className="w-full h-full flex items-center justify-center text-2xl font-black text-[#c2410c]"
+                      style={{ fontFamily: 'Georgia,serif' }}
+                    >
+                      {profile.name?.charAt(0)}
+                    </div>
                   )}
-                  <span className={`text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-semibold
-                    ${profile.status === 'approved' ? 'bg-emerald-500/25 text-emerald-200'
-                      : profile.status === 'pending' ? 'bg-yellow-500/25 text-yellow-200'
-                        : 'bg-red-500/25 text-red-200'}`}>
-                    {profile.status === 'approved' ? t('✓ Verified', '✓ सत्यापित')
-                      : profile.status === 'pending' ? t('⏳ Under Review', '⏳ समीक्षा में')
-                        : t('✗ Action Needed', '✗ सुधार आवश्यक')}
-                  </span>
                 </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-[#c2410c] text-[11px] font-bold tracking-wide uppercase">
+                    {t('Namaste,', 'नमस्ते,')}
+                  </p>
+                  <h1 className="text-[#431407] font-black text-lg sm:text-2xl truncate leading-tight" style={{ fontFamily: 'Georgia,serif' }}>
+                    {profile.name}
+                  </h1>
+                  <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                    {profile.is_premium ? (
+                      <span className="inline-flex items-center gap-1 bg-amber-100 border border-amber-300 text-amber-900 text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+                        <Crown className="w-3 h-3 fill-amber-500 text-amber-700" /> {profile.plan?.toUpperCase()}
+                      </span>
+                    ) : (
+                      <Link href="/premium"
+                        className="inline-flex items-center gap-1 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#c2410c] text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-full transition-colors">
+                        <Crown className="w-3 h-3" /> {t('Free · Upgrade', 'मुफ्त · अपग्रेड')}
+                      </Link>
+                    )}
+                    <span className={`text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-bold
+                      ${profile.status === 'approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : profile.status === 'pending' ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                          : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                      {profile.status === 'approved' ? t('✓ Verified', '✓ सत्यापित')
+                        : profile.status === 'pending' ? t('⏳ Under Review', '⏳ समीक्षा में')
+                          : t('✗ Action Needed', '✗ सुधार आवश्यक')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean non-overlapping action buttons */}
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <a
+                  href={`/api/biodata-card/${profile.id}`}
+                  download={`${profile.name?.replace(/\s+/g, '-') || 'wedly'}-biodata.png`}
+                  title={t('Download Biodata Card', 'बायोडाटा कार्ड डाउनलोड')}
+                  className="inline-flex items-center gap-1.5 bg-[#fffaf6] hover:bg-orange-50 text-[#7c2d12]
+                             text-xs font-bold px-3 py-2.5 rounded-xl border border-orange-200 transition-colors"
+                >
+                  <Download className="w-4 h-4 text-[#c2410c]" />
+                  <span className="hidden sm:inline">{t('Biodata Card', 'बायोडाटा कार्ड')}</span>
+                </a>
+                <Link href="/profile/edit"
+                  className="inline-flex items-center gap-1.5 bg-[#c2410c] hover:bg-[#9a3412] text-white
+                             text-xs font-bold px-3.5 py-2.5 rounded-xl transition-colors shadow-sm shadow-orange-200">
+                  <Edit className="w-4 h-4" />
+                  <span>{t('Edit', 'सुधारें')}</span>
+                </Link>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <a
-                href={`/api/biodata-card/${profile.id}`}
-                download={`${profile.name?.replace(/\s+/g, '-') || 'wedly'}-biodata.png`}
-                title={t('Download Biodata Card', 'बायोडाटा कार्ड डाउनलोड')}
-                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white
-                           text-xs font-semibold px-3 py-2.5 rounded-xl border border-white/20 transition-colors"
-              >
-                <Download className="w-4 h-4" />
-                <span className="hidden sm:inline">{t('Biodata Card', 'बायोडाटा कार्ड')}</span>
-              </a>
+            {/* Slim Profile Completeness Progress Strip */}
+            {completeness < 100 && (
               <Link href="/profile/edit"
-                className="flex items-center gap-1.5 bg-white text-[#7c2d12] hover:bg-orange-50
-                           text-xs font-bold px-3.5 py-2.5 rounded-xl transition-colors shadow-sm">
-                <Edit className="w-4 h-4" />
-                <span>{t('Edit', 'सुधारें')}</span>
+                className="mt-3.5 pt-3 border-t border-orange-100/80 flex items-center gap-3 group">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between text-[11px] mb-1.5">
+                    <span className="text-[#7c2d12] font-semibold truncate">
+                      {t(`Profile ${completeness}% — Add ${missingFields.slice(0, 2).join(', ')} for 3x views`,
+                        `प्रोफ़ाइल ${completeness}% — बेहतर रिस्पॉन्स के लिए ${missingFields.slice(0, 2).join(', ')} जोड़ें`)}
+                    </span>
+                    <span className="text-[#c2410c] font-extrabold ml-2 flex-shrink-0 group-hover:translate-x-0.5 transition-transform">
+                      {t('Finish →', 'पूरा करें →')}
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-orange-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-[#ea580c] to-amber-400 rounded-full transition-all duration-700"
+                      style={{ width: `${completeness}%` }} />
+                  </div>
+                </div>
               </Link>
-            </div>
+            )}
           </div>
-
-          {/* Slim Profile Completeness Bar — replaces tall banner */}
-          {completeness < 100 && (
-            <Link href="/profile/edit"
-              className="mt-3.5 flex items-center gap-3 bg-black/20 hover:bg-black/30 rounded-xl px-3.5 py-2 border border-white/10 transition-colors group">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between text-[11px] mb-1">
-                  <span className="text-amber-200 font-semibold truncate">
-                    {t(`Profile ${completeness}% — Add ${missingFields.slice(0, 2).join(', ')} for 3x views`,
-                      `प्रोफ़ाइल ${completeness}% — बेहतर रिस्पॉन्स के लिए ${missingFields.slice(0, 2).join(', ')} जोड़ें`)}
-                  </span>
-                  <span className="text-white font-bold ml-2 flex-shrink-0 group-hover:translate-x-0.5 transition-transform">
-                    {t('Finish →', 'पूरा करें →')}
-                  </span>
-                </div>
-                <div className="h-1.5 bg-white/15 rounded-full overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-amber-300 to-orange-400 rounded-full transition-all duration-700"
-                    style={{ width: `${completeness}%` }} />
-                </div>
-              </div>
-            </Link>
-          )}
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-4 space-y-4">
 
         {/* Status Alerts */}
         {profile.status === 'pending' && (
@@ -377,69 +443,26 @@ function DashboardContent() {
           </div>
         )}
 
-        {/* Action Spotlight: Pending Received Requests right at the top */}
-        {pendingReceived.length > 0 && (
-          <div className="bg-gradient-to-r from-pink-50 via-rose-50/80 to-orange-50 border border-pink-200 rounded-2xl p-3.5 sm:p-4 shadow-sm animate-fade-up">
-            <div className="flex items-center justify-between mb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse" />
-                <p className="text-xs sm:text-sm font-black text-[#431407]">
-                  {t(`${pendingReceived.length} family awaiting reply`, `${pendingReceived.length} परिवार आपके जवाब की प्रतीक्षा में`)}
-                </p>
-              </div>
-              {pendingReceived.length > 2 && (
-                <button onClick={() => setActiveTab('received')} className="text-xs font-bold text-pink-700 hover:underline">
-                  {t('See all', 'सभी देखें')} →
-                </button>
-              )}
+        {/* Compact Incoming Interest Pill (jumps straight to Swipe Reply Deck without taking half a screen) */}
+        {pendingReceived.length > 0 && activeTab !== 'received' && (
+          <button
+            type="button"
+            onClick={() => { setActiveTab('received'); setReceivedView('deck') }}
+            className="w-full bg-gradient-to-r from-rose-50 via-pink-50 to-orange-50 border border-pink-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-sm hover:border-pink-300 transition-all animate-fade-up text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse flex-shrink-0" />
+              <p className="text-xs sm:text-sm font-bold text-[#431407] truncate">
+                {t(`${pendingReceived.length} family awaiting your reply`, `${pendingReceived.length} परिवार आपके जवाब की प्रतीक्षा में`)}
+              </p>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {pendingReceived.slice(0, 2).map((item) => {
-                const person = item.sender
-                if (!person) return null
-                return (
-                  <div key={item.id} className="bg-white rounded-xl p-2.5 border border-pink-100 flex items-center gap-2.5">
-                    <Link href={`/profiles/${item.sender_id}`} className="flex-shrink-0">
-                      {person.photo_url ? (
-                        <img src={person.photo_url} className="w-11 h-11 rounded-xl object-cover" alt="" />
-                      ) : (
-                        <div className="w-11 h-11 rounded-xl flex items-center justify-center text-base font-bold"
-                          style={getAvatarStyle(person.gender)}>
-                          {person.name?.charAt(0)}
-                        </div>
-                      )}
-                    </Link>
-                    <Link href={`/profiles/${item.sender_id}`} className="flex-1 min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-stone-900 truncate">{person.name}</p>
-                      <p className="text-[11px] text-stone-500 truncate">
-                        {person.date_of_birth ? `${getAge(person.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
-                        {person.city ? ` · ${person.city}` : ''}
-                      </p>
-                    </Link>
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <button
-                        onClick={() => respondToInterest(item.id, 'accepted', item.sender_id)}
-                        className="px-2.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition-colors"
-                      >
-                        {t('Accept', 'स्वीकारें')}
-                      </button>
-                      <button
-                        onClick={() => respondToInterest(item.id, 'rejected', item.sender_id)}
-                        aria-label="Decline"
-                        className="w-8 h-8 bg-stone-100 hover:bg-red-100 text-stone-500 hover:text-red-600 rounded-xl flex items-center justify-center transition-colors"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+            <span className="bg-pink-600 text-white text-[11px] font-bold px-3 py-1 rounded-xl flex-shrink-0">
+              {t('Swipe Reply →', 'तुरंत जवाब दें →')}
+            </span>
+          </button>
         )}
 
-        {/* Interactive Segmented Control Bar — Switch between Matches / Received / Sent / Chats without scrolling */}
+        {/* Interactive Segmented Control Bar */}
         <div className="grid grid-cols-4 gap-2 sm:gap-3">
           {[
             { id: 'matches' as WorkspaceTab, icon: Sparkles, label: t('Matches', 'रिश्ते'), count: recommended.length, activeCls: 'border-[#c2410c] bg-[#c2410c] text-white shadow-md shadow-orange-200/70', iconCls: 'text-orange-600 bg-orange-50' },
@@ -488,24 +511,41 @@ function DashboardContent() {
           {/* LEFT (2 cols): Active Segmented Workspace */}
           <div className="lg:col-span-2 bg-white rounded-3xl border border-orange-100 shadow-sm overflow-hidden">
 
-            {/* TAB 1: MATCHES */}
+            {/* TAB 1: MATCHES — Interactive Swipe Deck or Compact Grid */}
             {activeTab === 'matches' && (
               <div className="p-4 sm:p-5 animate-fade-up">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h2 className="font-black text-[#431407] text-base sm:text-lg flex items-center gap-2"
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <div className="min-w-0">
+                    <h2 className="font-black text-[#431407] text-base sm:text-lg flex items-center gap-2 truncate"
                       style={{ fontFamily: 'Georgia,serif' }}>
-                      <Sparkles className="w-4 h-4 text-orange-500" />
-                      {t('Top Matches For You', 'आपके लिए उपयुक्त रिश्ते')}
+                      <Sparkles className="w-4 h-4 text-orange-500 flex-shrink-0" />
+                      {t('Recommended For You', 'आपके लिए उपयुक्त रिश्ते')}
                     </h2>
-                    <p className="text-[11px] text-stone-400">
-                      {t('Ranked by Samaj, Gotra safety & compatibility', 'समाज, गोत्र और प्राथमिकता के अनुसार')}
+                    <p className="text-[11px] text-stone-400 truncate">
+                      {t('Swipe or tap ♥ to connect in 1 tap', 'पसंद के लिए दाएं स्वाइप करें या ♥ दबाएं')}
                     </p>
                   </div>
-                  <Link href="/profiles"
-                    className="flex items-center gap-1 bg-orange-50 hover:bg-orange-100 text-[#c2410c] text-xs font-bold px-3 py-1.5 rounded-xl transition-colors flex-shrink-0">
-                    {t('Browse All', 'सभी देखें')} <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="inline-flex bg-[#fffaf6] border border-orange-100 rounded-xl p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setMatchView('deck')}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors
+                          ${matchView === 'deck' ? 'bg-[#c2410c] text-white shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
+                      >
+                        <Layers className="w-3 h-3" /> {t('Swipe', 'स्वाइप')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMatchView('grid')}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors
+                          ${matchView === 'grid' ? 'bg-[#c2410c] text-white shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
+                      >
+                        <LayoutGrid className="w-3 h-3" /> {t('Grid', 'ग्रिड')}
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 {recommended.length === 0 ? (
@@ -519,167 +559,218 @@ function DashboardContent() {
                       {t('Browse Profiles →', 'प्रोफ़ाइल देखें →')}
                     </Link>
                   </div>
+                ) : matchView === 'deck' ? (
+                  <MatchCardDeck
+                    items={matchDeckItems}
+                    mode="discover"
+                    onlineUsers={onlineUsers}
+                    busyId={sendingId}
+                    onPrimaryAction={(item) => sendQuickInterest(item.id)}
+                    emptyTitle={t('You reviewed all top matches!', 'आपने सभी प्रमुख रिश्ते देख लिए!')}
+                    emptySubtitle={t('Browse all verified profiles across your Samaj or switch to Grid view.', 'अपने समाज की सभी प्रोफ़ाइल देखने के लिए ग्रिड या ब्राउज़ खोलें।')}
+                    onEmptyActionLabel={t('Browse All Profiles →', 'सभी प्रोफ़ाइल देखें →')}
+                    onEmptyAction={() => router.push('/profiles')}
+                  />
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {recommended.map(p => {
-                      const isSent = sentIds.has(p.id)
-                      const isBusy = sendingId === p.id
-                      const partnerChatId = chatByPartner[p.id]
-                      return (
-                        <div key={p.id} className="bg-[#fffaf6] rounded-2xl border border-orange-100 overflow-hidden card-interactive group">
-                          <Link href={`/profiles/${p.id}`} className="block relative aspect-[4/4.3] bg-stone-100 overflow-hidden">
-                            {p.photo_url ? (
-                              <img src={p.photo_url} alt={p.name}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center text-3xl font-black"
-                                style={getAvatarStyle(p.gender)}>
-                                {p.name?.charAt(0)}
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {recommended.map(p => {
+                        const isSent = sentIds.has(p.id)
+                        const isBusy = sendingId === p.id
+                        const partnerChatId = chatByPartner[p.id]
+                        return (
+                          <div key={p.id} className="bg-[#fffaf6] rounded-2xl border border-orange-100 overflow-hidden card-interactive group">
+                            <Link href={`/profiles/${p.id}`} className="block relative aspect-[4/4.3] bg-stone-100 overflow-hidden">
+                              {p.photo_url ? (
+                                <img src={p.photo_url} alt={p.name}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-3xl font-black"
+                                  style={getAvatarStyle(p.gender)}>
+                                  {p.name?.charAt(0)}
+                                </div>
+                              )}
+                              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
+                              <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm text-[#7c2d12] text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">
+                                {p._insight.score}%
                               </div>
-                            )}
-                            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
-
-                            <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm text-[#7c2d12] text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">
-                              {p._insight.score}%
-                            </div>
-                            {onlineUsers.has(p.id) && (
-                              <div className="absolute top-2 right-2 bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow-sm flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-white" /> {t('Online', 'ऑनलाइन')}
+                              {onlineUsers.has(p.id) && (
+                                <div className="absolute top-2 right-2 bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow-sm flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-white" /> {t('Online', 'ऑनलाइन')}
+                                </div>
+                              )}
+                              <div className="absolute bottom-2 left-2.5 right-2.5 text-white">
+                                <p className="font-bold text-xs sm:text-sm truncate drop-shadow">{p.name}</p>
+                                <p className="text-[10px] text-white/85 truncate">
+                                  {p.date_of_birth ? `${getAge(p.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
+                                  {p.city ? ` · ${p.city}` : ''}
+                                </p>
                               </div>
-                            )}
-                            <div className="absolute bottom-2 left-2.5 right-2.5 text-white">
-                              <p className="font-bold text-xs sm:text-sm truncate drop-shadow">{p.name}</p>
-                              <p className="text-[10px] text-white/85 truncate">
-                                {p.date_of_birth ? `${getAge(p.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
-                                {p.city ? ` · ${p.city}` : ''}
-                              </p>
-                            </div>
-                          </Link>
-
-                          <div className="p-2.5 space-y-2">
-                            <div className="flex items-center justify-between gap-1 text-[10px]">
-                              <span className="text-orange-800 font-semibold truncate">
-                                {p.occupation || p.education || t('Verified', 'सत्यापित')}
-                              </span>
-                              {p._insight.gotraSafe === true && (
-                                <span className="text-emerald-700 font-bold flex items-center gap-0.5 flex-shrink-0">
-                                  <ShieldCheck className="w-3 h-3" /> {t('Gotra OK', 'गोत्र OK')}
+                            </Link>
+                            <div className="p-2.5 space-y-2">
+                              <div className="flex items-center justify-between gap-1 text-[10px]">
+                                <span className="text-orange-800 font-semibold truncate">
+                                  {p.occupation || p.education || t('Verified', 'सत्यापित')}
                                 </span>
+                                {p._insight.gotraSafe === true && (
+                                  <span className="text-emerald-700 font-bold flex items-center gap-0.5 flex-shrink-0">
+                                    <ShieldCheck className="w-3 h-3" /> {t('Gotra', 'गोत्र OK')}
+                                  </span>
+                                )}
+                              </div>
+                              {partnerChatId ? (
+                                <Link href={`/chat/${partnerChatId}`}
+                                  className="w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
+                                  <MessageCircle className="w-3 h-3" /> {t('Chat', 'चैट करें')}
+                                </Link>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isSent || isBusy}
+                                  onClick={() => sendQuickInterest(p.id)}
+                                  className={`w-full py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-colors
+                                    ${isSent
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-[#c2410c] hover:bg-[#9a3412] text-white'}`}
+                                >
+                                  {isSent ? <><Check className="w-3 h-3" /> {t('Sent', 'भेजा गया')}</>
+                                    : isBusy ? <span className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                                      : <><Heart className="w-3 h-3" /> {t('Send Interest', 'प्रस्ताव भेजें')}</>}
+                                </button>
                               )}
                             </div>
-
-                            {partnerChatId ? (
-                              <Link href={`/chat/${partnerChatId}`}
-                                className="w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition-colors">
-                                <MessageCircle className="w-3 h-3" /> {t('Chat', 'चैट करें')}
-                              </Link>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isSent || isBusy}
-                                onClick={() => sendQuickInterest(p.id)}
-                                className={`w-full py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-colors
-                                  ${isSent
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-[#c2410c] hover:bg-[#9a3412] text-white'}`}
-                              >
-                                {isSent ? (
-                                  <><Check className="w-3 h-3" /> {t('Sent', 'भेजा गया')}</>
-                                ) : isBusy ? (
-                                  <span className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                                ) : (
-                                  <><Heart className="w-3 h-3" /> {t('Send Interest', 'प्रस्ताव भेजें')}</>
-                                )}
-                              </button>
-                            )}
                           </div>
-                        </div>
-                      )
-                    })}
+                        )
+                      })}
+                    </div>
+                    <div className="text-center pt-1">
+                      <Link href="/profiles" className="text-xs font-bold text-[#c2410c] hover:underline inline-flex items-center gap-1">
+                        {t('Explore all verified profiles', 'सभी सत्यापित प्रोफ़ाइल देखें')} <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
-            {/* TAB 2: RECEIVED */}
+            {/* TAB 2: RECEIVED — Swipe Deck for Pending + History List */}
             {activeTab === 'received' && (
               <div className="animate-fade-up">
-                <div className="px-4 sm:px-5 py-3.5 border-b border-orange-50 flex items-center justify-between">
-                  <h2 className="font-black text-[#431407] text-sm sm:text-base" style={{ fontFamily: 'Georgia,serif' }}>
-                    {t('Interests Received', 'आए हुए प्रस्ताव')} ({interests.length})
-                  </h2>
-                  <span className="text-xs text-stone-400">
-                    {acceptedCount} {t('accepted', 'स्वीकृत')}
-                  </span>
+                <div className="px-4 sm:px-5 py-3.5 border-b border-orange-50 flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-black text-[#431407] text-sm sm:text-base" style={{ fontFamily: 'Georgia,serif' }}>
+                      {t('Interests Received', 'आए हुए प्रस्ताव')} ({interests.length})
+                    </h2>
+                    <p className="text-[11px] text-stone-400">
+                      {acceptedCount} {t('accepted', 'स्वीकृत')} · {pendingReceived.length} {t('pending', 'प्रतीक्षारत')}
+                    </p>
+                  </div>
+
+                  <div className="inline-flex bg-[#fffaf6] border border-orange-100 rounded-xl p-0.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setReceivedView('deck')}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors
+                        ${receivedView === 'deck' ? 'bg-pink-600 text-white shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
+                    >
+                      <Layers className="w-3 h-3" /> {t('Swipe', 'स्वाइप')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceivedView('list')}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors
+                        ${receivedView === 'list' ? 'bg-pink-600 text-white shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
+                    >
+                      <LayoutGrid className="w-3 h-3" /> {t('All List', 'पूरी सूची')}
+                    </button>
+                  </div>
                 </div>
-                <div className="divide-y divide-stone-50">
-                  {interests.length === 0 ? (
-                    <div className="text-center py-12 px-4">
-                      <Heart className="w-8 h-8 text-stone-200 mx-auto mb-2.5" />
-                      <p className="text-stone-500 text-sm font-medium">{t('No interests received yet', 'अभी कोई प्रस्ताव नहीं आया है')}</p>
-                      <button onClick={() => setActiveTab('matches')} className="text-[#c2410c] text-xs font-bold hover:underline mt-2">
-                        {t('Explore matches →', 'रिश्ते देखें →')}
-                      </button>
-                    </div>
-                  ) : interests.map(interest => {
-                    const person = interest.sender
-                    if (!person) return null
-                    const chatLink = chatByPartner[interest.sender_id]
-                    return (
-                      <div key={interest.id} className="flex items-center gap-3 p-3.5 sm:p-4 hover:bg-[#fffaf6] transition-colors">
-                        <Link href={`/profiles/${interest.sender_id}`} className="relative flex-shrink-0">
-                          {person.photo_url ? (
-                            <img src={person.photo_url} className="w-12 h-12 rounded-xl object-cover" alt="" />
+
+                {receivedView === 'deck' && pendingReceived.length > 0 ? (
+                  <div className="p-4 sm:p-5">
+                    <MatchCardDeck
+                      items={receivedDeckItems}
+                      mode="received"
+                      onlineUsers={onlineUsers}
+                      busyId={sendingId}
+                      onPrimaryAction={(item) => respondToInterest(item.interestId!, 'accepted', item.id)}
+                      onSkipAction={(item) => respondToInterest(item.interestId!, 'rejected', item.id)}
+                      emptyTitle={t('All requests answered!', 'सभी प्रस्तावों का उत्तर दे दिया!')}
+                      emptySubtitle={t('Accepted families move to your Chats tab immediately.', 'स्वीकृत परिवारों के साथ तुरंत चैट शुरू हो जाएगी।')}
+                      onEmptyActionLabel={t('View History', 'सूची देखें')}
+                      onEmptyAction={() => setReceivedView('list')}
+                    />
+                  </div>
+                ) : (
+                  <div className="divide-y divide-stone-50">
+                    {interests.length === 0 ? (
+                      <div className="text-center py-12 px-4">
+                        <Heart className="w-8 h-8 text-stone-200 mx-auto mb-2.5" />
+                        <p className="text-stone-500 text-sm font-medium">{t('No interests received yet', 'अभी कोई प्रस्ताव नहीं आया है')}</p>
+                        <button onClick={() => setActiveTab('matches')} className="text-[#c2410c] text-xs font-bold hover:underline mt-2">
+                          {t('Explore matches →', 'रिश्ते देखें →')}
+                        </button>
+                      </div>
+                    ) : interests.map(interest => {
+                      const person = interest.sender
+                      if (!person) return null
+                      const chatLink = chatByPartner[interest.sender_id]
+                      return (
+                        <div key={interest.id} className="flex items-center gap-3 p-3.5 sm:p-4 hover:bg-[#fffaf6] transition-colors">
+                          <Link href={`/profiles/${interest.sender_id}`} className="relative flex-shrink-0">
+                            {person.photo_url ? (
+                              <img src={person.photo_url} className="w-12 h-12 rounded-xl object-cover" alt="" />
+                            ) : (
+                              <div className="w-12 h-12 rounded-xl flex items-center justify-center text-base font-bold"
+                                style={getAvatarStyle(person.gender)}>
+                                {person.name?.charAt(0)}
+                              </div>
+                            )}
+                            {onlineUsers.has(interest.sender_id) && (
+                              <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                            )}
+                          </Link>
+                          <Link href={`/profiles/${interest.sender_id}`} className="flex-1 min-w-0 group">
+                            <p className="font-bold text-stone-900 text-sm truncate group-hover:text-[#c2410c]">{person.name}</p>
+                            <p className="text-stone-400 text-xs truncate">
+                              {person.date_of_birth ? `${getAge(person.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
+                              {person.city ? ` · ${person.city}` : ''}
+                              {person.occupation ? ` · ${person.occupation}` : ''}
+                            </p>
+                          </Link>
+                          {interest.status === 'pending' ? (
+                            <div className="flex gap-1.5 flex-shrink-0">
+                              <button
+                                onClick={() => respondToInterest(interest.id, 'accepted', interest.sender_id)}
+                                className="px-3 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1">
+                                <Check className="w-3.5 h-3.5" /> {t('Accept', 'स्वीकारें')}
+                              </button>
+                              <button
+                                onClick={() => respondToInterest(interest.id, 'rejected', interest.sender_id)}
+                                aria-label="Decline"
+                                className="w-9 h-9 bg-stone-100 hover:bg-red-100 text-stone-500 hover:text-red-600 rounded-xl flex items-center justify-center transition-colors">
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
                           ) : (
-                            <div className="w-12 h-12 rounded-xl flex items-center justify-center text-base font-bold"
-                              style={getAvatarStyle(person.gender)}>
-                              {person.name?.charAt(0)}
+                            <div className="flex items-center gap-2 flex-shrink-0">
+                              <span className={`text-[11px] px-2.5 py-1 rounded-xl font-bold
+                                ${interest.status === 'accepted' ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-500'}`}>
+                                {interest.status === 'accepted' ? t('✓ Accepted', '✓ स्वीकृत') : t('Declined', 'अस्वीकृत')}
+                              </span>
+                              {interest.status === 'accepted' && (
+                                <Link href={chatLink ? `/chat/${chatLink}` : '/chat'}
+                                  className="px-2.5 py-1.5 bg-[#c2410c] text-white rounded-xl text-xs font-bold flex items-center gap-1 hover:bg-[#9a3412]">
+                                  <MessageCircle className="w-3.5 h-3.5" /> {t('Chat', 'चैट')}
+                                </Link>
+                              )}
                             </div>
                           )}
-                          {onlineUsers.has(interest.sender_id) && (
-                            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
-                          )}
-                        </Link>
-                        <Link href={`/profiles/${interest.sender_id}`} className="flex-1 min-w-0 group">
-                          <p className="font-bold text-stone-900 text-sm truncate group-hover:text-[#c2410c]">{person.name}</p>
-                          <p className="text-stone-400 text-xs truncate">
-                            {person.date_of_birth ? `${getAge(person.date_of_birth)} ${t('yrs', 'वर्ष')}` : ''}
-                            {person.city ? ` · ${person.city}` : ''}
-                            {person.occupation ? ` · ${person.occupation}` : ''}
-                          </p>
-                        </Link>
-                        {interest.status === 'pending' ? (
-                          <div className="flex gap-1.5 flex-shrink-0">
-                            <button
-                              onClick={() => respondToInterest(interest.id, 'accepted', interest.sender_id)}
-                              className="px-3 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1">
-                              <Check className="w-3.5 h-3.5" /> {t('Accept', 'स्वीकारें')}
-                            </button>
-                            <button
-                              onClick={() => respondToInterest(interest.id, 'rejected', interest.sender_id)}
-                              aria-label="Decline"
-                              className="w-9 h-9 bg-stone-100 hover:bg-red-100 text-stone-500 hover:text-red-600 rounded-xl flex items-center justify-center transition-colors">
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <span className={`text-[11px] px-2.5 py-1 rounded-xl font-bold
-                              ${interest.status === 'accepted' ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-500'}`}>
-                              {interest.status === 'accepted' ? t('✓ Accepted', '✓ स्वीकृत') : t('Declined', 'अस्वीकृत')}
-                            </span>
-                            {interest.status === 'accepted' && (
-                              <Link href={chatLink ? `/chat/${chatLink}` : '/chat'}
-                                className="px-2.5 py-1.5 bg-[#c2410c] text-white rounded-xl text-xs font-bold flex items-center gap-1 hover:bg-[#9a3412]">
-                                <MessageCircle className="w-3.5 h-3.5" /> {t('Chat', 'चैट')}
-                              </Link>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -700,7 +791,7 @@ function DashboardContent() {
                       <Users className="w-8 h-8 text-stone-200 mx-auto mb-2.5" />
                       <p className="text-stone-500 text-sm font-medium">{t('No interests sent yet', 'अभी कोई प्रस्ताव नहीं भेजा गया')}</p>
                       <button onClick={() => setActiveTab('matches')} className="text-[#c2410c] text-xs font-bold hover:underline mt-2">
-                        {t('Browse recommended matches →', 'सुझाए रिश्ते देखें →')}
+                        {t('Swipe matches →', 'रिश्ते स्वाइप करें →')}
                       </button>
                     </div>
                   ) : sent.map(interest => {
@@ -750,7 +841,7 @@ function DashboardContent() {
               </div>
             )}
 
-            {/* TAB 4: CHATS (with actual partner identity!) */}
+            {/* TAB 4: CHATS */}
             {activeTab === 'chats' && (
               <div className="animate-fade-up">
                 <div className="px-4 sm:px-5 py-3.5 border-b border-orange-50 flex items-center justify-between">
@@ -810,7 +901,7 @@ function DashboardContent() {
             )}
           </div>
 
-          {/* RIGHT SIDEBAR: Compact 2x2 Action Tiles + Upgrade */}
+          {/* RIGHT SIDEBAR: Quick Shortcuts + Luminous Upgrade Card */}
           <div className="space-y-4">
             <div className="bg-white rounded-3xl border border-orange-100 p-4 shadow-sm">
               <h3 className="font-bold text-stone-900 text-xs uppercase tracking-wider mb-3">
@@ -835,26 +926,25 @@ function DashboardContent() {
             </div>
 
             {!profile.is_premium && (
-              <div className="bg-gradient-to-br from-[#7c2d12] via-[#9a3412] to-[#c2410c] rounded-3xl p-5 text-white shadow-md relative overflow-hidden">
-                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-amber-300/15 pointer-events-none" />
+              <div className="bg-gradient-to-br from-[#fff5eb] via-white to-amber-50 rounded-3xl p-5 border-2 border-orange-200 shadow-sm relative overflow-hidden">
                 <div className="flex items-center gap-2 mb-2">
-                  <Crown className="w-5 h-5 text-amber-300 fill-amber-300" />
-                  <h3 className="font-black text-base" style={{ fontFamily: 'Georgia,serif' }}>
+                  <Crown className="w-5 h-5 text-amber-500 fill-amber-400" />
+                  <h3 className="font-black text-[#431407] text-base" style={{ fontFamily: 'Georgia,serif' }}>
                     {t('Unlock Full Access', 'प्रीमियम अनलॉक करें')}
                   </h3>
                 </div>
-                <p className="text-orange-100/90 text-xs leading-relaxed mb-3.5">
+                <p className="text-stone-600 text-xs leading-relaxed mb-3.5">
                   {t('See clear photos, unlimited interests, phone numbers & voice calling with Silver or Gold.',
                     'स्पष्ट फोटो, असीमित प्रस्ताव, संपर्क नंबर और वॉइस कॉल सुविधा पाएं।')}
                 </p>
-                <div className="space-y-1.5 text-[11px] text-amber-100 mb-4">
-                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-amber-300" /> {t('Direct contact numbers on match', 'मैच पर सीधा फोन नंबर')}</div>
-                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-amber-300" /> {t('Unlimited match interests', 'असीमित प्रस्ताव भेजें')}</div>
-                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-amber-300" /> {t('Starts at ₹199/mo · 7-day trial', 'शुरुआत ₹199/माह · 7-दिन ट्रायल')}</div>
+                <div className="space-y-1.5 text-[11px] text-[#7c2d12] font-medium mb-4">
+                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {t('Direct contact numbers on match', 'मैच पर सीधा फोन नंबर')}</div>
+                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {t('Unlimited match interests', 'असीमित प्रस्ताव भेजें')}</div>
+                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {t('Starts at ₹199/mo · 7-day trial', 'शुरुआत ₹199/माह · 7-दिन ट्रायल')}</div>
                 </div>
                 <Link href="/premium"
-                  className="flex items-center justify-center gap-2 bg-white hover:bg-orange-50 text-[#7c2d12] text-xs font-black px-4 py-3 rounded-xl transition-colors shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5 text-orange-500" /> {t('See Plans →', 'प्लान देखें →')}
+                  className="flex items-center justify-center gap-2 bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black px-4 py-3 rounded-xl transition-colors shadow-sm shadow-orange-200">
+                  <Sparkles className="w-3.5 h-3.5" /> {t('See Plans →', 'प्लान देखें →')}
                 </Link>
               </div>
             )}

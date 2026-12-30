@@ -176,10 +176,12 @@
     url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23f97316' fill-opacity='0.03'%3E%3Cpath d='M20 20.5V18H0v5h5v5H0v5h20v-5h-5v-5h5v-2.5zM20 5V0H0v5h5v5H0v5h20v-5h-5V5h5V2.5zM40 20.5V18H20v5h5v5h-5v5h20v-5h-5v-5h5v-2.5zM40 5V0H20v5h5v5h-5v5h20v-5h-5V5h5V2.5z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-.no-scrollbar::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar,
+.hide-scrollbar::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
+.no-scrollbar,
+.hide-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }

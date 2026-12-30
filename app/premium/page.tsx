@@ -126,7 +126,7 @@ function PremiumContent() {
 
   const [months, setMonths] = useState<BillingMonths>(3)
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null)
-  const [currentPlan, setCurrentPlan] = useState<string>('free')
+  const [currentPlan, setCurrentPlan] = useState<string | null>(null)
   const [profileName, setProfileName] = useState<string>('')
   const [checkout, setCheckout] = useState<CheckoutState | null>(null)
   const [utr, setUtr] = useState('')
@@ -322,7 +322,7 @@ function PremiumContent() {
           </p>
 
           {/* Billing cycle switcher */}
-          <div className="mt-6 inline-flex items-center bg-white border border-orange-200 rounded-2xl p-1 shadow-sm gap-1">
+          <div className="mt-6 inline-flex items-center bg-white border border-orange-200 rounded-2xl p-1 shadow-sm gap-1 max-w-full">
             {([1, 3, 6] as BillingMonths[]).map((m) => {
               const info = BILLING_DISCOUNTS[m]
               const active = months === m
@@ -331,14 +331,14 @@ function PremiumContent() {
                   key={m}
                   type="button"
                   onClick={() => setMonths(m)}
-                  className={`px-3.5 sm:px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5
+                  className={`px-2.5 sm:px-5 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap
                     ${active
                       ? 'bg-[#c2410c] text-white shadow-sm'
                       : 'text-stone-600 hover:text-[#7c2d12]'}`}
                 >
                   <span>{t(info.labelEn, info.labelHi)}</span>
                   {info.tagEn && (
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold
+                    <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold whitespace-nowrap
                       ${active ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700'}`}>
                       {t(info.tagEn, info.tagHi!)}
                     </span>
