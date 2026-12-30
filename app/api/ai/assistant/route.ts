@@ -9,7 +9,9 @@ import {
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import {
   callFreeLlm,
+  ExtractedSearchCriteria,
   extractSearchCriteria,
+  parseLlmJson,
   rankMatchesForQuery,
 } from '@/lib/wedlyAi'
 import { COMMUNITIES, getCommunityLabel } from '@/lib/communities'
@@ -17,16 +19,27 @@ import { PLAN_PRICING } from '@/lib/pricing'
 
 export const dynamic = 'force-dynamic'
 
-function isMatchSearchIntent(message: string): boolean {
-  return /(match|find|search|show|profile|bride|groom|girl|boy|engineer|doctor|teacher|govt|bank|bhopal|indore|jabalpur|nagpur|rewa|sagar|jhansi|gotra|रिश्ते|रिश्ता|प्रोफ़ाइल|प्रोफाइल|लड़की|लड़का|वधू|वर|इंजीनियर|डॉक्टर|शिक्षक|सरकारी|भोपाल|इंदौर|जबलपुर|गोत्र|दिखा|खोज|चाहिए|बताओ|सुझाव)/i.test(
-    message
-  )
-}
+type AssistantIntent = 'stats' | 'event' | 'plan' | 'profile_help' | 'search'
 
-function isHelpOnlyIntent(message: string): boolean {
-  return /^(register|plan|pricing|price|cost|free|how|event|sammelan|सम्मेलन|कार्यक्रम|प्लान|रजिस्टर|फ्री|मुफ्त)\b/i.test(
-    message.trim()
-  ) || /(सम्मेलन|कार्यक्रम|google\s*meet|event|plan|price|₹|मुफ्त|रजिस्टर|पंजीयन)/i.test(message)
+function classifyIntent(message: string): AssistantIntent {
+  const m = message.trim()
+  const explicitlyLookingForPartner = /(bride|groom|dulhan|dulha|लड़की|लडकी|लड़का|लडका|वधू|वर|युवती|युवक|gotra\s*safe|गोत्र|teacher|engineer|doctor|govt|bhopal|indore|jabalpur|nagpur|rewa|pune|under\s*\d|below\s*\d|\d+\s*से\s*कम)/i.test(
+    m
+  )
+
+  if (/(how\s*many|total|count|kitn[ei]|कितनी|कितने).*(profile|verified|member|प्रोफाइल|प्रोफ़ाइल|सदस्य|समाज|communit|live)/i.test(m)) {
+    return 'stats'
+  }
+  if (!explicitlyLookingForPartner && /(free\s*vs|silver|gold|plan|pricing|price|cost|upgrade|प्लान|फ्री|मुफ्त|सिल्वर|गोल्ड|कीमत|₹)/i.test(m)) {
+    return 'plan'
+  }
+  if (!explicitlyLookingForPartner && /(sammelan|सम्मेलन|कार्यक्रम|google\s*meet|youtube\s*live|पंजीयन|next\s*event|\bevent\b)/i.test(m)) {
+    return 'event'
+  }
+  if (!explicitlyLookingForPartner && /(my\s*profile|completeness|how\s*does|how\s*to|biodata|कैसे|प्रोफ़ाइल\s*कैसे|मदद|\bhelp\b)/i.test(m)) {
+    return 'profile_help'
+  }
+  return 'search'
 }
 
 async function resolveCallerProfile(req: NextRequest, userId: string) {
@@ -50,17 +63,72 @@ async function resolveCallerProfile(req: NextRequest, userId: string) {
   return uProf || null
 }
 
+function buildSearchFollowUps(
+  criteria: ExtractedSearchCriteria,
+  totalMatching: number,
+  relaxedAgeCount: number,
+  relaxedCityCount: number,
+  lang: 'en' | 'hi'
+): string[] {
+  const list: string[] = []
+  const whoEn = criteria.gender === 'male' ? 'grooms' : 'brides'
+  const whoHi = criteria.gender === 'male' ? 'लड़के' : 'लड़कियां'
+
+  if (totalMatching === 0) {
+    if (relaxedAgeCount > 0 && criteria.maxAge) {
+      const nextAge = criteria.maxAge + 2
+      list.push(lang === 'hi' ? `${nextAge} वर्ष तक ${whoHi} दिखाएं` : `Show ${whoEn} up to ${nextAge} yrs`)
+    }
+    if (relaxedCityCount > 0 && criteria.cities.length > 0) {
+      list.push(lang === 'hi' ? 'सभी शहरों में दिखाएं' : 'Search all cities')
+    }
+    if (criteria.keywords.length > 0) {
+      list.push(lang === 'hi' ? 'बिना नौकरी फ़िल्टर के खोजें' : 'Remove job filter')
+    }
+    if (list.length < 3) {
+      list.push(lang === 'hi' ? 'गोत्र-सुरक्षित रिश्ते दिखाएं' : 'Show Gotra-safe matches')
+    }
+    return list.slice(0, 3)
+  }
+
+  if (criteria.cities.length === 0) {
+    list.push(lang === 'hi' ? 'सिर्फ भोपाल या इंदौर में' : 'In Bhopal or Indore only')
+  }
+  if (criteria.keywords.length === 0) {
+    list.push(lang === 'hi' ? 'सरकारी नौकरी / इंजीनियर' : 'Govt job or Engineer only')
+  }
+  if (!criteria.maxAge) {
+    list.push(lang === 'hi' ? `28 वर्ष से कम ${whoHi}` : `${whoEn.charAt(0).toUpperCase() + whoEn.slice(1)} under 28`)
+  } else if (totalMatching < 4) {
+    const wider = criteria.maxAge + 2
+    list.push(lang === 'hi' ? `${wider} वर्ष तक बढ़ाएं` : `Expand up to ${wider} yrs`)
+  }
+  if (!criteria.sammelanOnly) {
+    list.push(lang === 'hi' ? 'सम्मेलन सत्यापित प्रोफ़ाइल' : 'Sammelan verified only')
+  }
+  return list.slice(0, 3)
+}
+
 /**
  * Unified AI Vivah Sahayak & Matchmaker endpoint.
- * Combines live Supabase queries, deterministic bilingual semantic NLP,
- * and optional free-tier LLM reasoning (Groq/Gemini).
+ * Combines strict bilingual query extraction, live Supabase filtering,
+ * and optional free-tier LLM reasoning (Groq/Gemini) with dynamic follow-ups.
  */
 export async function POST(req: NextRequest) {
   noStore()
   try {
     const body = await req.json().catch(() => ({}))
     const message = String(body?.message || '').trim()
-    const lang: 'en' | 'hi' = body?.lang === 'en' ? 'en' : 'hi'
+    const lang: 'en' | 'hi' =
+      body?.lang === 'en' ? 'en' : body?.lang === 'hi' ? 'hi' : /[\u0900-\u097F]/.test(message) ? 'hi' : 'en'
+    const history: { role: 'user' | 'assistant'; content: string }[] = Array.isArray(body?.history)
+      ? body.history
+          .slice(-6)
+          .map((h: any) => ({
+            role: (h?.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
+            content: String(h?.content || '').slice(0, 260),
+          }))
+      : []
 
     if (!message) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 })
@@ -82,82 +150,175 @@ export async function POST(req: NextRequest) {
 
     const liveTotal = totalApproved || 0
     const nextEvent = activeEvents?.[0] || null
+    const intent = classifyIntent(message)
+    const activeCommunityCount = COMMUNITIES.filter(c => c.active).length
+    const hasLlmKey = Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY)
 
-    // Case 1: Logged-out visitor — live platform & event advisor + biodata guidance
+    const eventLine = nextEvent
+      ? lang === 'hi'
+        ? `${nextEvent.title_hindi || nextEvent.title} — ${nextEvent.event_date} (${nextEvent.organizer})`
+        : `${nextEvent.title} on ${nextEvent.event_date} (${nextEvent.organizer})`
+      : lang === 'hi'
+        ? 'आगामी कार्यक्रम /events पेज पर देखें'
+        : 'Upcoming events are listed on /events'
+
+    const planSummary =
+      lang === 'hi'
+        ? `Free (₹0): प्रोफ़ाइल, गोत्र जाँच, बायोडाटा कार्ड व सम्मेलन। Silver (₹${PLAN_PRICING.silver[1]}/माह): संपर्क नंबर व असीमित प्रस्ताव। Gold (₹${PLAN_PRICING.gold[1]}/माह): वॉइस कॉल व सभी ${COMMUNITIES.length} समाज।`
+        : `Free (₹0): profile, Gotra check, biodata PNG & events. Silver (₹${PLAN_PRICING.silver[1]}/mo): direct contacts & unlimited interests. Gold (₹${PLAN_PRICING.gold[1]}/mo): voice calls & all ${COMMUNITIES.length} communities.`
+
+    // Case 1: Logged-out visitor — distinct answers per intent + optional LLM enrichment
     if (!user) {
-      const eventInfo = nextEvent
-        ? lang === 'hi'
-          ? `आगामी कार्यक्रम: ${nextEvent.title_hindi || nextEvent.title} (${nextEvent.event_date}) — आयोजक: ${nextEvent.organizer}। /events पर निःशुल्क पंजीयन करें!`
-          : `Upcoming event: ${nextEvent.title} on ${nextEvent.event_date} by ${nextEvent.organizer}. Register free at /events!`
-        : lang === 'hi'
-          ? 'आगामी समाज सम्मेलन की जानकारी /events पेज पर देखी जा सकती है।'
-          : 'Check upcoming Samaj Sammelans anytime on /events.'
+      const facts = `Live verified profiles: ${liveTotal}+. Active communities: ${activeCommunityCount} (${COMMUNITIES.length} total supported). Next Sammelan: ${eventLine}. Plans: Free ₹0, Silver ₹${PLAN_PRICING.silver[1]}/mo, Gold ₹${PLAN_PRICING.gold[1]}/mo.`
 
-      const liveContext = `Wedly currently has ${liveTotal} verified live profiles across ${COMMUNITIES.filter(c => c.active).map(c => c.label).join(', ')}. Plans: Free (₹0 profile, Gotra check, biodata PNG, events, chat on match), Silver (₹${PLAN_PRICING.silver[1]}/mo for direct contacts & unlimited interests), Gold (₹${PLAN_PRICING.gold[1]}/mo for voice calls & all 11+ communities). ${eventInfo}`
+      let reply = ''
+      let suggestions: string[] = []
 
-      let reply = await callFreeLlm({
-        systemPrompt: `You are Wedly AI Sahayak, a warm, concise assistant for Indian families on Wedly.co.in. Reply in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in under 80 words using ONLY these live facts: ${liveContext}. Suggest signing in / creating a free profile or pasting WhatsApp biodata when searching matches.`,
+      const llmJson = await callFreeLlm({
+        systemPrompt: `You are Wedly AI Sahayak for Wedly.co.in (Indian matrimony). Answer strictly in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 35 words (short, warm, zero fluff). Facts: ${facts}. Return JSON ONLY: {"reply":string,"suggestions":string[3]} where each suggestion is a crisp follow-up under 6 words.`,
         userPrompt: message,
-        maxTokens: 240,
+        history,
+        jsonMode: true,
+        maxTokens: 220,
       })
 
+      const parsed = parseLlmJson<{ reply?: string; suggestions?: unknown[] }>(llmJson)
+      if (parsed?.reply) {
+        reply = String(parsed.reply).trim()
+        if (Array.isArray(parsed.suggestions) && parsed.suggestions.length > 0) {
+          suggestions = parsed.suggestions.slice(0, 3).map(s => String(s))
+        }
+      }
+
       if (!reply) {
-        if (/(सम्मेलन|event|meet|कार्यक्रम)/i.test(message)) {
-          reply = eventInfo
-        } else if (/(plan|price|₹|silver|gold|मुफ्त|free)/i.test(message)) {
+        if (intent === 'stats') {
           reply = lang === 'hi'
-            ? `Wedly पर प्रोफ़ाइल बनाना, गोत्र जाँच, बायोडाटा कार्ड और सम्मेलन बिल्कुल मुफ्त (₹0) हैं! संपर्क नंबर व असीमित प्रस्ताव के लिए Silver (₹${PLAN_PRICING.silver[1]}/माह) और वॉइस कॉल व सभी समाजों के लिए Gold (₹${PLAN_PRICING.gold[1]}/माह) उपलब्ध हैं।`
-            : `Joining Wedly, Gotra checks, biodata cards, and Samaj events are free (₹0)! Silver is ₹${PLAN_PRICING.silver[1]}/mo (contacts & unlimited interests) and Gold is ₹${PLAN_PRICING.gold[1]}/mo (voice calls & all communities).`
-        } else if (isMatchSearchIntent(message)) {
+            ? `Wedly पर अभी ${liveTotal}+ सत्यापित प्रोफ़ाइल लाइव हैं (मुख्यतः लोधी समाज व ${COMMUNITIES.length} समुदाय समर्थन)।`
+            : `${liveTotal}+ verified profiles are currently live across Wedly, with ${COMMUNITIES.length} communities supported.`
+          suggestions = lang === 'hi'
+            ? ['अगला परिचय सम्मेलन कब है?', 'Free vs Silver प्लान देखें', 'WhatsApp बायोडाटा पेस्ट करें']
+            : ['When is the next Sammelan?', 'Compare Free vs Silver plan', 'Paste WhatsApp biodata']
+        } else if (intent === 'event') {
           reply = lang === 'hi'
-            ? `अभी Wedly पर ${liveTotal}+ सत्यापित प्रोफ़ाइल लाइव हैं! आपकी पसंद (${message}) के अनुसार सटीक लाइव रिश्ते देखने के लिए कृपया 1 क्लिक में मुफ्त लॉगिन या WhatsApp बायोडाटा से प्रोफ़ाइल शुरू करें।`
-            : `There are ${liveTotal}+ verified profiles live on Wedly right now! Sign in or create a free profile in 2 mins so our AI can shortlist matching profiles for "${message}" privately.`
+            ? `अगला कार्यक्रम: ${eventLine}। /events पर 1 मिनट में निःशुल्क पंजीयन करें!`
+            : `Next Sammelan: ${eventLine}. Register free in 1 minute on /events.`
+          suggestions = lang === 'hi'
+            ? ['अभी कितनी प्रोफ़ाइल लाइव हैं?', 'Free vs Silver प्लान देखें', 'लॉगिन करके रिश्ते देखें']
+            : ['How many profiles are live?', 'Compare Free vs Silver', 'Sign in to view matches']
+        } else if (intent === 'plan') {
+          reply = planSummary
+          suggestions = lang === 'hi'
+            ? ['अभी कितनी प्रोफ़ाइल हैं?', 'अगला सम्मेलन कब है?', 'मुफ्त प्रोफ़ाइल शुरू करें']
+            : ['How many profiles are live?', 'When is the next Sammelan?', 'Start free profile']
+        } else if (intent === 'profile_help') {
+          reply = lang === 'hi'
+            ? `2 मिनट में मुफ्त प्रोफ़ाइल बनाएं या सीधे अपना WhatsApp बायोडाटा पेस्ट करके ऑटो-फिल करें।`
+            : `Create a free profile in 2 mins or paste any WhatsApp biodata in the Biodata tab to auto-fill.`
+          suggestions = lang === 'hi'
+            ? ['अभी कितनी प्रोफ़ाइल लाइव हैं?', 'अगला सम्मेलन कब है?', 'प्लान तुलना देखें']
+            : ['How many profiles are live?', 'Next Sammelan date?', 'Free vs Silver plan']
         } else {
           reply = lang === 'hi'
-            ? `नमस्ते 🙏 Wedly पर अभी ${liveTotal}+ सत्यापित प्रोफ़ाइल सक्रिय हैं। ${eventInfo} प्रोफ़ाइल शुरू करने के लिए मुफ्त रजिस्टर करें या "WhatsApp बायोडाटा पेस्ट" इस्तेमाल करें!`
-            : `Namaste 🙏 Wedly currently has ${liveTotal}+ verified profiles live. ${eventInfo} You can register free in 2 mins or paste your WhatsApp biodata to auto-fill.`
+            ? `अभी ${liveTotal}+ सत्यापित प्रोफ़ाइल लाइव हैं! आपकी पसंद के सटीक रिश्ते देखने के लिए 1 क्लिक में मुफ्त लॉगिन करें।`
+            : `${liveTotal}+ verified profiles are live! Sign in free in 1 tap to filter matches specifically for "${message}".`
+          suggestions = lang === 'hi'
+            ? ['अगला परिचय सम्मेलन कब है?', 'Free vs Silver प्लान देखें', 'अभी कितनी प्रोफ़ाइल लाइव हैं?']
+            : ['When is the next Sammelan?', 'Free vs Silver plan details', 'How many profiles are live?']
         }
       }
 
       return NextResponse.json({
         reply,
         matches: [],
-        requiresAuthForMatches: isMatchSearchIntent(message),
+        suggestions,
+        requiresAuthForMatches: intent === 'search',
         liveTotal,
         nextEvent,
+        aiPowered: Boolean(parsed?.reply),
+        llmConfigured: hasLlmKey,
       })
     }
 
-    // Case 2: Signed-in User — Personalized AI Matchmaker + Live Profile & Account Concierge
+    // Case 2: Signed-in User
     const myProfile = await resolveCallerProfile(req, user.id)
     if (!myProfile) {
       return NextResponse.json({
         reply: lang === 'hi'
-          ? 'नमस्ते 🙏 आपकी लॉगिन सक्रिय है, कृपया 2 मिनट में अपनी प्रोफ़ाइल जानकारी पूरी करें ताकि AI आपके लिए सटीक रिश्ते खोज सके!'
-          : 'You are signed in! Please finish your quick onboarding (/onboard) so Wedly AI can find Gotra-safe matches for you.',
+          ? 'लॉगिन सक्रिय है! कृपया 2 मिनट में प्रोफ़ाइल जानकारी पूरी करें ताकि AI सटीक रिश्ते खोज सके।'
+          : 'You are signed in! Complete your quick onboarding (/onboard) so AI can find Gotra-safe matches.',
         matches: [],
+        suggestions: lang === 'hi'
+          ? ['अभी कितनी प्रोफ़ाइल लाइव हैं?', 'अगला परिचय सम्मेलन कब है?']
+          : ['How many profiles are live?', 'Next Sammelan date?'],
         needsOnboard: true,
       })
     }
 
-    const wantSearch = isMatchSearchIntent(message) || !isHelpOnlyIntent(message)
+    // Handle non-search questions accurately (never blindly trigger match search!)
+    if (intent !== 'search') {
+      const accountFacts = `User: ${myProfile.name} (${getCommunityLabel(myProfile.community)}, completeness ${myProfile.completeness || 0}%, plan ${myProfile.plan || 'free'}). Live verified profiles: ${liveTotal}+. Next Sammelan: ${eventLine}. ${planSummary}`
 
-    // Event / Plan / Profile completeness answer if not searching matches
-    if (!wantSearch) {
-      const eventLine = nextEvent
-        ? lang === 'hi'
-          ? `अगला कार्यक्रम "${nextEvent.title_hindi || nextEvent.title}" ${nextEvent.event_date} को निर्धारित है (${nextEvent.organizer})।`
-          : `Next event "${nextEvent.title}" is scheduled on ${nextEvent.event_date} by ${nextEvent.organizer}.`
-        : ''
+      let reply = ''
+      let suggestions: string[] = []
 
-      const reply = lang === 'hi'
-        ? `नमस्ते ${myProfile.name} जी 🙏 आपकी प्रोफ़ाइल ${myProfile.completeness || 0}% पूर्ण है (${myProfile.plan?.toUpperCase() || 'FREE'} प्लान)। अभी ${liveTotal}+ सत्यापित प्रोफ़ाइल लाइव हैं। ${eventLine} मुझसे बोलकर या लिखकर किसी भी शहर/शिक्षा के रिश्ते पूछें!`
-        : `Namaste ${myProfile.name} 🙏 Your profile is ${myProfile.completeness || 0}% complete (${myProfile.plan?.toUpperCase() || 'FREE'} plan), with ${liveTotal}+ verified profiles live. ${eventLine} Ask me for matches by city, profession, age, or Gotra anytime!`
+      const llmJson = await callFreeLlm({
+        systemPrompt: `You are Wedly AI Sahayak helping ${myProfile.name}. Answer their exact question (${intent}) in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 35 words using facts: ${accountFacts}. Return JSON ONLY: {"reply":string,"suggestions":string[3]} (max 6 words each).`,
+        userPrompt: message,
+        history,
+        jsonMode: true,
+        maxTokens: 210,
+      })
 
-      return NextResponse.json({ reply, matches: [], liveTotal, nextEvent })
+      const parsed = parseLlmJson<{ reply?: string; suggestions?: unknown[] }>(llmJson)
+      if (parsed?.reply) {
+        reply = String(parsed.reply).trim()
+        if (Array.isArray(parsed.suggestions) && parsed.suggestions.length > 0) {
+          suggestions = parsed.suggestions.slice(0, 3).map(s => String(s))
+        }
+      }
+
+      if (!reply) {
+        if (intent === 'stats') {
+          reply = lang === 'hi'
+            ? `अभी Wedly पर ${liveTotal}+ सत्यापित प्रोफ़ाइल लाइव हैं (${COMMUNITIES.length} समुदाय समर्थन)। आपकी प्रोफ़ाइल ${myProfile.completeness || 0}% पूर्ण है।`
+            : `${liveTotal}+ verified profiles are live across Wedly right now (${COMMUNITIES.length} communities). Your profile is ${myProfile.completeness || 0}% complete.`
+          suggestions = lang === 'hi'
+            ? ['28 वर्ष से कम रिश्ते दिखाएं', 'मेरे शहर में गोत्र-सुरक्षित रिश्ते', 'अगला सम्मेलन कब है?']
+            : ['Show matches under 28', 'Gotra-safe matches in Bhopal', 'When is next Sammelan?']
+        } else if (intent === 'event') {
+          reply = lang === 'hi'
+            ? `अगला कार्यक्रम: ${eventLine}। आप /events पर अपना पंजीयन देख सकते हैं।`
+            : `Next Samaj Sammelan: ${eventLine}. View details or register on /events.`
+          suggestions = lang === 'hi'
+            ? ['सम्मेलन सत्यापित रिश्ते दिखाएं', 'मेरे शहर में रिश्ते खोजें', 'अभी कितनी प्रोफ़ाइल हैं?']
+            : ['Show Sammelan verified matches', 'Find matches in my city', 'How many profiles are live?']
+        } else if (intent === 'plan') {
+          reply = `${lang === 'hi' ? `आपका वर्तमान प्लान: ${(myProfile.plan || 'free').toUpperCase()}। ` : `Your plan: ${(myProfile.plan || 'free').toUpperCase()}. `}${planSummary}`
+          suggestions = lang === 'hi'
+            ? ['असीमित संपर्क अनलॉक करें', '28 वर्ष से कम रिश्ते खोजें', 'मेरी प्रोफ़ाइल स्थिति बताएं']
+            : ['Compare Gold features', 'Show matches under 28', 'Check my profile score']
+        } else {
+          reply = lang === 'hi'
+            ? `${myProfile.name} जी, आपकी प्रोफ़ाइल ${myProfile.completeness || 0}% पूर्ण है (${(myProfile.plan || 'free').toUpperCase()} प्लान)। शहर, उम्र या नौकरी लिखकर सीधे रिश्ते खोजें!`
+            : `${myProfile.name}, your profile is ${myProfile.completeness || 0}% complete (${(myProfile.plan || 'free').toUpperCase()} plan). Ask me for matches by age, city, or job!`
+          suggestions = lang === 'hi'
+            ? ['28 वर्ष से कम रिश्ते दिखाएं', 'सरकारी नौकरी / शिक्षक रिश्ते', 'भोपाल या इंदौर में खोजें']
+            : ['Matches under 28 years', 'Govt job or Teacher matches', 'Gotra-safe matches in Bhopal']
+        }
+      }
+
+      return NextResponse.json({
+        reply,
+        matches: [],
+        suggestions,
+        liveTotal,
+        nextEvent,
+        aiPowered: Boolean(parsed?.reply),
+        llmConfigured: hasLlmKey,
+      })
     }
 
-    // Enforce gentle daily AI search quota for Free users when ai_query_logs table exists
+    // Match Search quota check for Free plan (gentle 5/day limit if ai_query_logs exists)
     const isSilverOrGold = myProfile.plan === 'silver' || myProfile.plan === 'gold'
     if (!isSilverOrGold) {
       try {
@@ -173,22 +334,23 @@ export async function POST(req: NextRequest) {
         if (typeof todayCount === 'number' && todayCount >= 5) {
           return NextResponse.json({
             reply: lang === 'hi'
-              ? 'आपने आज के 5 मुफ्त AI मैच सर्च उपयोग कर लिए हैं। असीमित AI मैचमेकिंग व संपर्क नंबर अनलॉक करने के लिए Silver या Gold प्लान लें!'
-              : 'You have used your 5 free AI match searches for today. Upgrade to Silver or Gold for unlimited AI searches and direct contact numbers!',
+              ? 'आज के 5 मुफ्त AI सर्च पूरे हो गए हैं। असीमित AI व संपर्क नंबर के लिए Silver या Gold प्लान लें!'
+              : 'You have used today’s 5 free AI searches. Upgrade to Silver or Gold for unlimited AI searches!',
             matches: [],
+            suggestions: lang === 'hi' ? ['Free vs Silver प्लान देखें'] : ['View Silver plan'],
             quotaReached: true,
           })
         }
       } catch {
-        // Table not yet created — allow gracefully
+        // Table not created yet — continue smoothly
       }
     }
 
-    const criteria = await extractSearchCriteria(message, myProfile.gender)
+    const previousCriteria = body?.previousCriteria as ExtractedSearchCriteria | undefined
+    const criteria = await extractSearchCriteria(message, myProfile.gender, previousCriteria)
     const targetGender = criteria.gender || (myProfile.gender === 'male' ? 'female' : 'male')
     const isGold = myProfile.plan === 'gold'
 
-    // Check cross-community request notice for non-Gold accounts
     const requestedOtherSamaj =
       Boolean(criteria.community && myProfile.community && criteria.community !== myProfile.community) && !isGold
 
@@ -212,7 +374,7 @@ export async function POST(req: NextRequest) {
     }
 
     const [{ data: candidates }, { data: blocks }] = await Promise.all([
-      query.order('is_premium', { ascending: false }).order('completeness', { ascending: false }).limit(120),
+      query.order('is_premium', { ascending: false }).order('completeness', { ascending: false }).limit(500),
       admin
         .from('blocks')
         .select('blocker_id, blocked_id')
@@ -226,58 +388,99 @@ export async function POST(req: NextRequest) {
     })
 
     const unblocked = (candidates || []).filter((c: any) => !blockedSet.has(c.id))
-    const ranked = rankMatchesForQuery(myProfile, unblocked, criteria, lang)
-    const topMatches = ranked.slice(0, 6)
+    const outcome = rankMatchesForQuery(myProfile, unblocked, criteria, lang)
+    const topMatches = outcome.matches.slice(0, 6)
 
-    // Log query best-effort
     admin
       .from('ai_query_logs')
       .insert({
         user_id: user.id,
         intent: 'search',
         query_text: message.slice(0, 300),
-        results: topMatches.length,
-        used_llm: Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY),
+        results: outcome.totalMatching,
+        used_llm: hasLlmKey,
       })
       .then(() => undefined, () => undefined)
 
-    let reply: string | null = null
-    if (topMatches.length > 0) {
-      const matchSummary = topMatches
-        .slice(0, 3)
-        .map(m => `${m.name} (${m.age || '?'}y, ${m.city}, ${m.occupation || m.education}, ${m.score}% match)`)
-        .join('; ')
+    let reply = ''
+    let suggestions = buildSearchFollowUps(
+      criteria,
+      outcome.totalMatching,
+      outcome.relaxedAgeCount,
+      outcome.relaxedCityCount,
+      lang
+    )
+    let aiPowered = false
 
-      reply = await callFreeLlm({
-        systemPrompt: `You are Wedly AI Sahayak helping ${myProfile.name} (${myProfile.community}, Gotra: ${myProfile.gotra || 'unknown'}). Reply warmly in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in 2 concise sentences summarizing these top live matches: ${matchSummary}. Never invent people not listed.`,
-        userPrompt: message,
-        maxTokens: 200,
-      })
+    const topSummary = topMatches
+      .slice(0, 3)
+      .map(m => `${m.name} (${m.age ?? '?'}y, ${m.city || '?'}, ${m.occupation || m.education || '?'}, ${m.score}%)`)
+      .join('; ')
+
+    const llmJson = await callFreeLlm({
+      systemPrompt: `You are Wedly AI Sahayak for ${myProfile.name} (${getCommunityLabel(myProfile.community)}). Reply strictly in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 2 short sentences (under 35 words). Applied filters: ${outcome.filterTags.join(', ') || 'General match'}. Exact matching count: ${outcome.totalMatching}. Top matches returned: ${topSummary || 'None'}. Never invent people or age numbers. Return JSON ONLY: {"reply":string,"suggestions":string[3]} where each suggestion is a crisp follow-up refine query under 6 words.`,
+      userPrompt: message,
+      history,
+      jsonMode: true,
+      maxTokens: 220,
+    })
+
+    const parsed = parseLlmJson<{ reply?: string; suggestions?: unknown[] }>(llmJson)
+    if (parsed?.reply) {
+      reply = String(parsed.reply).trim()
+      aiPowered = true
+      if (Array.isArray(parsed.suggestions) && parsed.suggestions.length > 0) {
+        suggestions = parsed.suggestions.slice(0, 3).map(s => String(s))
+      }
     }
 
     if (!reply) {
-      if (topMatches.length === 0) {
+      const tagSummary = outcome.filterTags.join(' · ')
+      if (outcome.totalMatching === 0) {
+        const hint =
+          outcome.relaxedAgeCount > 0
+            ? lang === 'hi'
+              ? ` (${outcome.relaxedAgeCount} प्रोफ़ाइल उम्र में +2 वर्ष बढ़ाने पर उपलब्ध हैं)`
+              : ` (${outcome.relaxedAgeCount} close profiles exist if age is widened by 2–3 yrs)`
+            : outcome.relaxedCityCount > 0
+              ? lang === 'hi'
+                ? ` (${outcome.relaxedCityCount} प्रोफ़ाइल अन्य शहरों में उपलब्ध हैं)`
+                : ` (${outcome.relaxedCityCount} matching profiles are available in other cities)`
+              : ''
         reply = lang === 'hi'
-          ? `क्षमा करें, "${message}" के अनुसार अभी कोई नया मिलान नहीं मिला। शहर या शिक्षा थोड़ा व्यापक करके पूछें (जैसे "जबलपुर या भोपाल में रिश्ते दिखाओ")।`
-          : `No active matches matched "${message}" strictly. Try broadening the city or profession (e.g. "Show Gotra-safe matches in Madhya Pradesh").`
+          ? `[${tagSummary}] के अनुसार कोई सटीक प्रोफ़ाइल नहीं मिली${hint}। नीचे दिए सुझाव आज़माएं:`
+          : `No exact matches found for [${tagSummary}]${hint}. Try one of the refinements below:`
       } else {
+        const countLabel =
+          outcome.totalMatching > topMatches.length
+            ? lang === 'hi'
+              ? `${outcome.totalMatching} में से शीर्ष ${topMatches.length}`
+              : `Top ${topMatches.length} of ${outcome.totalMatching}`
+            : String(outcome.totalMatching)
+
         const samajNote = requestedOtherSamaj
           ? lang === 'hi'
-            ? ` (नोट: अभी आपका ${getCommunityLabel(myProfile.community)} समाज खोजा गया है — अन्य समाज के लिए Gold प्लान देखें।)`
-            : ` (Note: Showing ${getCommunityLabel(myProfile.community)} matches on your current plan — Gold unlocks all communities.)`
+            ? ` (${getCommunityLabel(myProfile.community)} समाज; अन्य समाज Gold प्लान पर)`
+            : ` (${getCommunityLabel(myProfile.community)}; Gold unlocks other communities)`
           : ''
+
         reply = lang === 'hi'
-          ? `${myProfile.name} जी, आपकी पसंद के अनुसार ${topMatches.length} सबसे उपयुक्त व सत्यापित रिश्ते नीचे चुने गए हैं (गोत्र व प्राथमिकता के आधार पर):${samajNote}`
-          : `Found ${topMatches.length} top verified matches ranked by your criteria, Samaj, and Gotra compatibility:${samajNote}`
+          ? `[${tagSummary}] के लिए ${countLabel} सटीक सत्यापित रिश्ते मिले${samajNote}:`
+          : `Found ${countLabel} exact verified match${outcome.totalMatching === 1 ? '' : 'es'} for [${tagSummary}]${samajNote}:`
       }
     }
 
     return NextResponse.json({
       reply,
       matches: topMatches,
-      criteria,
+      totalMatching: outcome.totalMatching,
+      filterTags: outcome.filterTags,
+      suggestions,
+      appliedCriteria: criteria,
       requestedOtherSamaj,
       liveTotal,
+      aiPowered,
+      llmConfigured: hasLlmKey,
     })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Server error'

@@ -13,7 +13,10 @@ export interface ExtractedSearchCriteria {
   community?: string
   minAge?: number
   maxAge?: number
+  maxAgeExclusive?: boolean
+  minAgeExclusive?: boolean
   minHeightCm?: number
+  sammelanOnly?: boolean
 }
 
 export interface RankedAiMatch {
@@ -33,6 +36,14 @@ export interface RankedAiMatch {
   score: number
   gotraSafe: boolean | null
   reasons: string[]
+}
+
+export interface MatchSearchOutcome {
+  matches: RankedAiMatch[]
+  totalMatching: number
+  filterTags: string[]
+  relaxedAgeCount: number
+  relaxedCityCount: number
 }
 
 export interface CompatibilityPillar {
@@ -65,21 +76,38 @@ const CITY_SYNONYMS: [RegExp, string][] = [
   [/छिंदवाड़ा|chhindwara/i, 'chhindwara'],
   [/बैतूल|betul/i, 'betul'],
   [/विदिशा|vidisha/i, 'vidisha'],
+  [/सिवनी|seoni/i, 'seoni'],
+  [/मंडला|mandla/i, 'mandla'],
+  [/डिंडोरी|dindori/i, 'dindori'],
+  [/शहडोल|shahdol/i, 'shahdol'],
+  [/पन्ना|panna/i, 'panna'],
+  [/छतरपुर|chhatarpur/i, 'chhatarpur'],
+  [/टीकमगढ़|tikamgarh/i, 'tikamgarh'],
+  [/होशंगाबाद|नर्मदापुरम|hoshangabad|narmadapuram|itarsi|इटारसी/i, 'narmadapuram'],
+  [/सीहोर|sehore/i, 'sehore'],
+  [/रायसेन|raisen/i, 'raisen'],
+  [/देवास|dewas/i, 'dewas'],
+  [/रतलाम|ratlam/i, 'ratlam'],
   [/नागपुर|nagpur/i, 'nagpur'],
   [/पुणे|pune/i, 'pune'],
-  [/मुंबई|mumbai/i, 'mumbai'],
+  [/मुंबई|mumbai|thane|ठाणे/i, 'mumbai'],
   [/गोंदिया|gondia/i, 'gondia'],
+  [/भंडारा|bhandara/i, 'bhandara'],
+  [/अमरावती|amravati/i, 'amravati'],
+  [/वर्धा|wardha/i, 'wardha'],
   [/झांसी|झाँसी|jhansi/i, 'jhansi'],
   [/लखनऊ|lucknow/i, 'lucknow'],
   [/कानपुर|kanpur/i, 'kanpur'],
   [/महोबा|mahoba/i, 'mahoba'],
   [/ललितपुर|lalitpur/i, 'lalitpur'],
+  [/हमीरपुर|hamirpur/i, 'hamirpur'],
+  [/बांदा|banda/i, 'banda'],
   [/आगरा|agra/i, 'agra'],
   [/इटावा|etawah/i, 'etawah'],
   [/रायपुर|raipur/i, 'raipur'],
   [/बिलासपुर|bilaspur/i, 'bilaspur'],
   [/दुर्ग|durg|भिलाई|bhilai/i, 'durg'],
-  [/दिल्ली|delhi|noida|ncr|गुरुग्राम|gurgaon/i, 'delhi'],
+  [/दिल्ली|delhi|noida|नोएडा|ncr|गुरुग्राम|gurgaon/i, 'delhi'],
   [/जयपुर|jaipur/i, 'jaipur'],
   [/धौलपुर|dholpur/i, 'dholpur'],
 ]
@@ -94,11 +122,12 @@ const STATE_SYNONYMS: [RegExp, string][] = [
 ]
 
 const KEYWORD_GROUPS: [RegExp, string[]][] = [
-  [/govt|government|सरकारी|teacher|शिक्षक|शिक्षिका|प्राध्यापक|lecturer|bank|बैंक|officer|अधिकारी|ias|ips|police|पुलिस|army/i, ['govt', 'government', 'teacher', 'bank', 'officer', 'police', 'army', 'ias', 'lecturer', 'professor', 'सरकारी', 'शिक्षक']],
-  [/engineer|इंजीनियर|software|सॉफ्टवेयर|\bit\b|tech|टेक|developer|b\.?tech|b\.?e\.?|mca|computer/i, ['engineer', 'software', 'it', 'developer', 'tech', 'b.tech', 'be', 'mca', 'computer']],
+  [/govt|government|सरकारी|teacher|शिक्षक|शिक्षिका|प्राध्यापक|lecturer|bank|बैंक|officer|अधिकारी|ias|ips|psc|upsc|ssc|railway|रेलवे|police|पुलिस|army/i, ['govt', 'government', 'teacher', 'bank', 'officer', 'police', 'army', 'ias', 'psc', 'upsc', 'ssc', 'railway', 'lecturer', 'professor', 'सरकारी', 'शिक्षक']],
+  [/engineer|इंजीनियर|software|सॉफ्टवेयर|\bit\b|tech|टेक|developer|b\.?tech|b\.?e\.?|mca|computer/i, ['engineer', 'software', 'it', 'developer', 'tech', 'b.tech', 'btech', 'be', 'mca', 'computer']],
   [/doctor|डॉक्टर|medical|मेडिकल|mbbs|bams|bhms|nurse|नर्स|pharma|फार्मा|dentist/i, ['doctor', 'medical', 'mbbs', 'bams', 'bhms', 'nurse', 'pharma', 'dentist']],
   [/business|व्यापार|बिजनेस|trader|shop|owner|entrepreneur|कृषि|किसान|farming/i, ['business', 'trader', 'shop', 'owner', 'self', 'entrepreneur', 'farm']],
-  [/m\.?sc|एमएससी|b\.?sc|बीएससी|b\.?ed|बीएड|mba|एमबीए|ca|चार्टर्ड|graduate|ग्रेजुएट|post\s*graduate|स्नातकोत्तर/i, ['msc', 'm.sc', 'bsc', 'b.sc', 'bed', 'b.ed', 'mba', 'ca', 'graduate', 'master']],
+  [/advocate|lawyer|वकील|llb|llm|judge/i, ['advocate', 'lawyer', 'llb', 'llm', 'legal', 'judge']],
+  [/\bca\b|chartered|accountant|m\.?sc|एमएससी|b\.?sc|बीएससी|b\.?ed|बीएड|mba|एमबीए|m\.?com|b\.?com|graduate|ग्रेजुएट|post\s*graduate|स्नातकोत्तर/i, ['ca', 'chartered', 'accountant', 'msc', 'm.sc', 'bsc', 'b.sc', 'bed', 'b.ed', 'mba', 'mcom', 'bcom', 'graduate', 'master']],
 ]
 
 const COMMUNITY_SYNONYMS: [RegExp, string][] = [
@@ -113,6 +142,29 @@ const COMMUNITY_SYNONYMS: [RegExp, string][] = [
   [/brahmin|ब्राह्मण/i, 'brahmin'],
 ]
 
+export function parseLlmJson<T>(raw: string | null): T | null {
+  if (!raw) return null
+  const trimmed = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim()
+  try {
+    return JSON.parse(trimmed) as T
+  } catch {
+    const start = trimmed.indexOf('{')
+    const end = trimmed.lastIndexOf('}')
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(trimmed.slice(start, end + 1)) as T
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+}
+
 /**
  * Calls free-tier Groq (Llama 3.3) or Google Gemini Flash when API keys are configured;
  * returns null cleanly when unconfigured or timed out so deterministic AI always runs smoothly.
@@ -120,16 +172,22 @@ const COMMUNITY_SYNONYMS: [RegExp, string][] = [
 export async function callFreeLlm(params: {
   systemPrompt: string
   userPrompt: string
+  history?: { role: 'user' | 'assistant'; content: string }[]
   jsonMode?: boolean
   maxTokens?: number
+  temperature?: number
 }): Promise<string | null> {
   const groqKey = readRuntimeEnv('GROQ_API_KEY')
   const geminiKey = readRuntimeEnv('GEMINI_API_KEY', 'GOOGLE_AI_API_KEY')
 
   if (!groqKey && !geminiKey) return null
 
+  const historyMsgs = (params.history || [])
+    .slice(-4)
+    .filter(h => h.content && h.content.trim())
+
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 8500)
+  const timer = setTimeout(() => controller.abort(), 9000)
 
   try {
     if (groqKey) {
@@ -137,9 +195,10 @@ export async function callFreeLlm(params: {
         model: 'llama-3.3-70b-versatile',
         messages: [
           { role: 'system', content: params.systemPrompt },
+          ...historyMsgs.map(h => ({ role: h.role, content: h.content })),
           { role: 'user', content: params.userPrompt },
         ],
-        temperature: 0.4,
+        temperature: params.temperature ?? 0.35,
         max_tokens: params.maxTokens || 500,
       }
       if (params.jsonMode) {
@@ -163,14 +222,21 @@ export async function callFreeLlm(params: {
 
     if (geminiKey) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`
+      const contents = [
+        ...historyMsgs.map(h => ({
+          role: h.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: h.content }],
+        })),
+        { role: 'user', parts: [{ text: params.userPrompt }] },
+      ]
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: params.systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: params.userPrompt }] }],
+          contents,
           generationConfig: {
-            temperature: 0.4,
+            temperature: params.temperature ?? 0.35,
             maxOutputTokens: params.maxTokens || 500,
             ...(params.jsonMode ? { responseMimeType: 'application/json' } : {}),
           },
@@ -197,7 +263,8 @@ export async function callFreeLlm(params: {
  */
 export async function extractSearchCriteria(
   query: string,
-  viewerGender?: string | null
+  viewerGender?: string | null,
+  previousCriteria?: ExtractedSearchCriteria | null
 ): Promise<ExtractedSearchCriteria> {
   const criteria: ExtractedSearchCriteria = {
     cities: [],
@@ -208,12 +275,14 @@ export async function extractSearchCriteria(
   }
 
   const lower = query.toLowerCase()
+  let explicitGenderFound = false
 
-  // Gender intent (default to opposite gender of logged-in viewer if unspecified)
   if (/(लड़की|लडकी|युवती|कन्या|वधू|बहू|bride|girl|female|dulhan)/i.test(query)) {
     criteria.gender = 'female'
+    explicitGenderFound = true
   } else if (/(लड़का|लडका|युवक|वर|दूल्हा|groom|boy|male)/i.test(query)) {
     criteria.gender = 'male'
+    explicitGenderFound = true
   } else if (viewerGender === 'male') {
     criteria.gender = 'female'
   } else if (viewerGender === 'female') {
@@ -247,6 +316,10 @@ export async function extractSearchCriteria(
     }
   }
 
+  if (/(sammelan\s*verified|सम्मेलन\s*सत्यापित)/i.test(lower)) {
+    criteria.sammelanOnly = true
+  }
+
   if (/(gotra\s*safe|gotra\s*alag|different\s*gotra|गोत्र\s*सुरक्षित|गोत्र\s*अलग|समान\s*गोत्र\s*न)/i.test(lower)) {
     criteria.preferGotraSafe = true
   }
@@ -256,69 +329,184 @@ export async function extractSearchCriteria(
     criteria.excludeGotras.push(exclMatch[1].toLowerCase())
   }
 
-  const rangeMatch = query.match(/\b(1[89]|[2-4]\d)\s*(?:to|se|-|से)\s*(1[89]|[2-4]\d)\b/i)
+  // Bilingual age bounds (distinguishing exclusive "under 28" vs inclusive "up to 28" or range)
+  const rangeMatch = query.match(/\b(1[89]|[2-4]\d)\s*(?:to|se|-|–|से)\s*(1[89]|[2-4]\d)\b/i)
   if (rangeMatch) {
-    criteria.minAge = Number(rangeMatch[1])
-    criteria.maxAge = Number(rangeMatch[2])
+    const a = Number(rangeMatch[1])
+    const b = Number(rangeMatch[2])
+    criteria.minAge = Math.min(a, b)
+    criteria.maxAge = Math.max(a, b)
   } else {
-    const maxAgeMatch = query.match(/(?:under|below|max|कम\s*से\s*कम|नीचे)\s*(2\d|3\d|4\d)/i)
-    if (maxAgeMatch) criteria.maxAge = Number(maxAgeMatch[1])
+    const underPrefix = query.match(/(?:under|below|less\s*than|younger\s*than|<)\s*(1[89]|[2-4]\d)\b/i)
+    const underSuffix = query.match(/\b(1[89]|[2-4]\d)\s*(?:years?|yrs?|sal|saal|वर्ष|साल|उम्र|आयु)?\s*(?:से\s*कम|se\s*kam|के\s*नीचे|ke\s*niche|से\s*नीचे|se\s*neeche|से\s*छोटे?|se\s*chhot[ea]?)(?=$|[\s,।.!?;:/-])/i)
+    const uptoMatch = query.match(/(?:up\s*to|upto|max(?:imum)?|at\s*most|<=|अधिकतम)\s*(1[89]|[2-4]\d)\b|\b(1[89]|[2-4]\d)\s*(?:वर्ष|साल|yrs?)?\s*तक(?=$|[\s,।.!?;:/-])/i)
+
+    if (underPrefix?.[1] || underSuffix?.[1]) {
+      criteria.maxAge = Number(underPrefix?.[1] || underSuffix?.[1])
+      criteria.maxAgeExclusive = true
+    } else if (uptoMatch?.[1] || uptoMatch?.[2]) {
+      criteria.maxAge = Number(uptoMatch[1] || uptoMatch[2])
+      criteria.maxAgeExclusive = false
+    }
+
+    const overPrefix = query.match(/(?:above|over|more\s*than|older\s*than|>)\s*(1[89]|[2-4]\d)\b/i)
+    const overSuffix = query.match(/\b(1[89]|[2-4]\d)\s*(?:years?|yrs?|sal|saal|वर्ष|साल|उम्र|आयु)?\s*(?:से\s*ज्यादा|से\s*ज़्यादा|से\s*ऊपर|से\s*अधिक|se\s*zyada|se\s*upar|se\s*bad[ea]|\+)(?=$|[\s,।.!?;:/-])|\b(1[89]|[2-4]\d)\+/i)
+    const minMatch = query.match(/(?:min(?:imum)?|at\s*least|>=|कम\s*से\s*कम)\s*(1[89]|[2-4]\d)\b/i)
+
+    if (overPrefix?.[1] || overSuffix?.[1] || overSuffix?.[2]) {
+      criteria.minAge = Number(overPrefix?.[1] || overSuffix?.[1] || overSuffix?.[2])
+      criteria.minAgeExclusive = Boolean(overPrefix?.[1] || overSuffix?.[1])
+    } else if (minMatch?.[1]) {
+      criteria.minAge = Number(minMatch[1])
+      criteria.minAgeExclusive = false
+    }
   }
 
-  // Enrich with free LLM if configured (especially helpful for novel synonyms / complex sentences)
+  // Enrich with free LLM if configured (especially helpful for novel cities, professions, or complex Hinglish)
   const llmJson = await callFreeLlm({
     systemPrompt:
-      'Extract Indian matrimony search filters as JSON ONLY: {"gender":"female"|"male"|null,"cities":string[],"states":string[],"keywords":string[],"excludeGotras":string[],"preferGotraSafe":boolean,"minAge":number|null,"maxAge":number|null}. Lowercase English keywords and city names.',
+      'Extract Indian matrimony search filters as JSON ONLY: {"gender":"female"|"male"|null,"cities":string[],"states":string[],"keywords":string[],"excludeGotras":string[],"preferGotraSafe":boolean,"minAge":number|null,"maxAge":number|null,"maxAgeExclusive":boolean,"minAgeExclusive":boolean}. Lowercase English city names and job/degree keywords. Set maxAgeExclusive=true for "under X"/"below X", false for "up to X"/"range".',
     userPrompt: query,
     jsonMode: true,
     maxTokens: 220,
+    temperature: 0.1,
   })
 
-  if (llmJson) {
-    try {
-      const parsed = JSON.parse(llmJson)
-      if ((parsed.gender === 'male' || parsed.gender === 'female') && !criteria.gender) {
-        criteria.gender = parsed.gender
+  const parsed = parseLlmJson<any>(llmJson)
+  if (parsed) {
+    if ((parsed.gender === 'male' || parsed.gender === 'female') && !explicitGenderFound) {
+      criteria.gender = parsed.gender
+      explicitGenderFound = true
+    }
+    if (Array.isArray(parsed.cities)) {
+      for (const c of parsed.cities) {
+        const clean = String(c).trim().toLowerCase()
+        if (clean && !criteria.cities.includes(clean)) criteria.cities.push(clean)
       }
-      if (Array.isArray(parsed.cities)) {
-        for (const c of parsed.cities) {
-          const clean = String(c).trim().toLowerCase()
-          if (clean && !criteria.cities.includes(clean)) criteria.cities.push(clean)
-        }
+    }
+    if (Array.isArray(parsed.states)) {
+      for (const s of parsed.states) {
+        const clean = String(s).trim().toLowerCase()
+        if (clean && !criteria.states.includes(clean)) criteria.states.push(clean)
       }
-      if (Array.isArray(parsed.keywords)) {
-        for (const k of parsed.keywords) {
-          const clean = String(k).trim().toLowerCase()
-          if (clean && !criteria.keywords.includes(clean)) criteria.keywords.push(clean)
-        }
+    }
+    if (Array.isArray(parsed.keywords)) {
+      for (const k of parsed.keywords) {
+        const clean = String(k).trim().toLowerCase()
+        if (clean && !criteria.keywords.includes(clean)) criteria.keywords.push(clean)
       }
-      if (Array.isArray(parsed.excludeGotras)) {
-        for (const g of parsed.excludeGotras) {
-          const clean = String(g).trim().toLowerCase()
-          if (clean && !criteria.excludeGotras.includes(clean)) criteria.excludeGotras.push(clean)
-        }
+    }
+    if (Array.isArray(parsed.excludeGotras)) {
+      for (const g of parsed.excludeGotras) {
+        const clean = String(g).trim().toLowerCase()
+        if (clean && !criteria.excludeGotras.includes(clean)) criteria.excludeGotras.push(clean)
       }
-      if (parsed.preferGotraSafe) criteria.preferGotraSafe = true
-      if (typeof parsed.minAge === 'number' && !criteria.minAge) criteria.minAge = parsed.minAge
-      if (typeof parsed.maxAge === 'number' && !criteria.maxAge) criteria.maxAge = parsed.maxAge
-    } catch {
-      // Ignore malformed JSON from LLM
+    }
+    if (parsed.preferGotraSafe) criteria.preferGotraSafe = true
+    if (typeof parsed.minAge === 'number' && criteria.minAge === undefined) {
+      criteria.minAge = parsed.minAge
+      criteria.minAgeExclusive = Boolean(parsed.minAgeExclusive)
+    }
+    if (typeof parsed.maxAge === 'number' && criteria.maxAge === undefined) {
+      criteria.maxAge = parsed.maxAge
+      criteria.maxAgeExclusive = Boolean(parsed.maxAgeExclusive)
+    }
+  }
+
+  // Inherit unchanged context dimensions on short conversational follow-ups (e.g. "in Bhopal only", "up to 30", "only govt job")
+  const isShortFollowUp =
+    Boolean(previousCriteria) &&
+    !explicitGenderFound &&
+    query.trim().split(/\s+/).length <= 6 &&
+    !/(all\s*cit|everywhere|any\s*city|reset|new\s*search|सभी\s*शहर)/i.test(lower)
+
+  if (isShortFollowUp && previousCriteria) {
+    if (previousCriteria.gender) criteria.gender = previousCriteria.gender
+    if (criteria.cities.length === 0 && criteria.states.length === 0 && previousCriteria.cities.length > 0) {
+      criteria.cities = [...previousCriteria.cities]
+    }
+    if (criteria.states.length === 0 && criteria.cities.length === 0 && previousCriteria.states.length > 0) {
+      criteria.states = [...previousCriteria.states]
+    }
+    if (criteria.minAge === undefined && criteria.maxAge === undefined) {
+      if (previousCriteria.minAge !== undefined) {
+        criteria.minAge = previousCriteria.minAge
+        criteria.minAgeExclusive = previousCriteria.minAgeExclusive
+      }
+      if (previousCriteria.maxAge !== undefined) {
+        criteria.maxAge = previousCriteria.maxAge
+        criteria.maxAgeExclusive = previousCriteria.maxAgeExclusive
+      }
+    }
+    if (criteria.keywords.length === 0 && previousCriteria.keywords.length > 0) {
+      criteria.keywords = [...previousCriteria.keywords]
+    }
+    if (!criteria.preferGotraSafe && previousCriteria.preferGotraSafe) {
+      criteria.preferGotraSafe = true
     }
   }
 
   return criteria
 }
 
+function buildFilterTags(criteria: ExtractedSearchCriteria, lang: 'en' | 'hi'): string[] {
+  const tags: string[] = []
+  if (criteria.gender) {
+    tags.push(
+      criteria.gender === 'male'
+        ? (lang === 'hi' ? 'वर / युवक' : 'Groom')
+        : (lang === 'hi' ? 'वधू / युवती' : 'Bride')
+    )
+  }
+  if (criteria.minAge !== undefined && criteria.maxAge !== undefined) {
+    tags.push(lang === 'hi' ? `उम्र ${criteria.minAge}–${criteria.maxAge} वर्ष` : `Age ${criteria.minAge}–${criteria.maxAge}`)
+  } else if (criteria.maxAge !== undefined) {
+    tags.push(
+      criteria.maxAgeExclusive
+        ? (lang === 'hi' ? `${criteria.maxAge} वर्ष से कम` : `Age < ${criteria.maxAge}`)
+        : (lang === 'hi' ? `${criteria.maxAge} वर्ष तक` : `Age ≤ ${criteria.maxAge}`)
+    )
+  } else if (criteria.minAge !== undefined) {
+    tags.push(
+      criteria.minAgeExclusive
+        ? (lang === 'hi' ? `${criteria.minAge} वर्ष से ऊपर` : `Age > ${criteria.minAge}`)
+        : (lang === 'hi' ? `न्यूनतम ${criteria.minAge} वर्ष` : `Age ≥ ${criteria.minAge}`)
+    )
+  }
+  if (criteria.cities.length > 0) {
+    tags.push(criteria.cities.map(c => c.charAt(0).toUpperCase() + c.slice(1)).join(' / '))
+  } else if (criteria.states.length > 0) {
+    tags.push(criteria.states.map(s => s.replace(/\b\w/g, l => l.toUpperCase())).join(' / '))
+  }
+  if (criteria.preferGotraSafe) {
+    tags.push(lang === 'hi' ? 'गोत्र सुरक्षित' : 'Gotra-Safe')
+  }
+  if (criteria.keywords.length > 0) {
+    tags.push(criteria.keywords[0].toUpperCase())
+  }
+  if (criteria.sammelanOnly) {
+    tags.push(lang === 'hi' ? 'सम्मेलन सत्यापित' : 'Sammelan Verified')
+  }
+  return tags
+}
+
 /**
- * Scores and explains live database candidates against both viewer compatibility and natural query intent.
+ * Strictly filters live database candidates by all requested constraints (age, city, state, profession, gotra)
+ * and computes availability counts for smart follow-up suggestions.
  */
 export function rankMatchesForQuery(
   viewerProfile: any,
   candidates: any[],
   criteria: ExtractedSearchCriteria,
   lang: 'en' | 'hi'
-): RankedAiMatch[] {
+): MatchSearchOutcome {
   const ranked: RankedAiMatch[] = []
+  let relaxedAgeCount = 0
+  let relaxedCityCount = 0
+
+  const hasAgeConstraint = criteria.minAge !== undefined || criteria.maxAge !== undefined
+  const minLimit = criteria.minAge !== undefined ? (criteria.minAgeExclusive ? criteria.minAge + 1 : criteria.minAge) : undefined
+  const maxLimit = criteria.maxAge !== undefined ? (criteria.maxAgeExclusive ? criteria.maxAge - 1 : criteria.maxAge) : undefined
 
   for (const c of candidates) {
     const baseInsight = computeMatchInsight(viewerProfile, c)
@@ -335,8 +523,36 @@ export function rankMatchesForQuery(
       continue
     }
 
-    if (criteria.preferGotraSafe && baseInsight.gotraSafe === false) {
-      score -= 22
+    const gotraOk = !criteria.preferGotraSafe || baseInsight.gotraSafe === true
+    if (!gotraOk) continue
+
+    if (criteria.sammelanOnly && !c.sammelan_verified) continue
+
+    let ageOk = true
+    let withinPlus3Age = true
+    if (hasAgeConstraint) {
+      if (age === null) {
+        ageOk = false
+        withinPlus3Age = false
+      } else {
+        const minPass = minLimit === undefined || age >= minLimit
+        const maxPass = maxLimit === undefined || age <= maxLimit
+        ageOk = minPass && maxPass
+        const relMinPass = minLimit === undefined || age >= minLimit - 3
+        const relMaxPass = maxLimit === undefined || age <= maxLimit + 3
+        withinPlus3Age = relMinPass && relMaxPass
+      }
+    }
+
+    const cityOk = criteria.cities.length === 0 || criteria.cities.some(qCity => cCity.includes(qCity))
+    const stateOk = criteria.states.length === 0 || criteria.states.some(st => cState.includes(st))
+    const kwOk = criteria.keywords.length === 0 || criteria.keywords.some(kw => cEduOcc.includes(kw))
+
+    if (!ageOk && withinPlus3Age && cityOk && stateOk && kwOk) relaxedAgeCount++
+    if (!cityOk && ageOk && kwOk) relaxedCityCount++
+
+    if (!ageOk || !cityOk || !stateOk || !kwOk) {
+      continue
     }
 
     if (baseInsight.gotraSafe === true) {
@@ -345,49 +561,29 @@ export function rankMatchesForQuery(
     }
 
     if (criteria.cities.length > 0) {
-      const matchedCity = criteria.cities.find(qCity => cCity.includes(qCity))
-      if (matchedCity) {
-        score += 18
-        reasons.push(lang === 'hi' ? `📍 पसंदीदा शहर: ${c.city}` : `📍 Matches city: ${c.city}`)
-      }
-    } else if (baseInsight.sameCity) {
-      reasons.push(lang === 'hi' ? `📍 एक ही शहर: ${c.city}` : `📍 Same city: ${c.city}`)
+      score += 18
+      reasons.push(lang === 'hi' ? `📍 ${c.city}` : `📍 ${c.city}`)
+    } else if (baseInsight.sameCity && c.city) {
+      reasons.push(lang === 'hi' ? `📍 समान शहर: ${c.city}` : `📍 Same city: ${c.city}`)
     }
 
-    if (criteria.states.length > 0 && criteria.states.some(st => cState.includes(st))) {
+    if (criteria.states.length > 0) {
       score += 10
-      reasons.push(lang === 'hi' ? `🗺️ राज्य: ${c.state}` : `🗺️ State: ${c.state}`)
+      reasons.push(lang === 'hi' ? `🗺️ ${c.state}` : `🗺️ ${c.state}`)
     }
 
     if (criteria.keywords.length > 0) {
-      const matchedKw = criteria.keywords.find(kw => cEduOcc.includes(kw))
-      if (matchedKw) {
-        score += 18
-        reasons.push(
-          lang === 'hi'
-            ? `💼 प्रोफ़ाइल मिलान: ${c.occupation || c.education}`
-            : `💼 Career/Edu fit: ${c.occupation || c.education}`
-        )
-      }
-    }
-
-    if (age !== null && (criteria.minAge || criteria.maxAge)) {
-      const aboveMin = !criteria.minAge || age >= criteria.minAge
-      const belowMax = !criteria.maxAge || age <= criteria.maxAge
-      if (aboveMin && belowMax) {
-        score += 10
-        reasons.push(lang === 'hi' ? `✓ उम्र: ${age} वर्ष` : `✓ Age fit: ${age} yrs`)
-      } else {
-        score -= 14
-      }
-    }
-
-    if (baseInsight.sameCommunity) {
+      score += 16
       reasons.push(
         lang === 'hi'
-          ? `🏘️ समान समाज (${getCommunityLabel(c.community)})`
-          : `🏘️ Same Samaj (${getCommunityLabel(c.community)})`
+          ? `💼 ${c.occupation || c.education}`
+          : `💼 ${c.occupation || c.education}`
       )
+    }
+
+    if (hasAgeConstraint && age !== null) {
+      score += 10
+      reasons.push(lang === 'hi' ? `✓ ${age} वर्ष` : `✓ ${age} yrs`)
     }
 
     if (c.sammelan_verified) {
@@ -413,14 +609,20 @@ export function rankMatchesForQuery(
       photo_url: c.photo_url || '',
       plan: c.plan || 'free',
       sammelan_verified: Boolean(c.sammelan_verified),
-      score: Math.max(45, Math.min(99, score)),
+      score: Math.max(50, Math.min(99, score)),
       gotraSafe: baseInsight.gotraSafe,
       reasons: reasons.slice(0, 3),
     })
   }
 
   ranked.sort((a, b) => b.score - a.score)
-  return ranked
+  return {
+    matches: ranked,
+    totalMatching: ranked.length,
+    filterTags: buildFilterTags(criteria, lang),
+    relaxedAgeCount,
+    relaxedCityCount,
+  }
 }
 
 /**
@@ -532,19 +734,15 @@ export async function generateCompatibilityReport(
   let questions = fallbackQuestions
   let aiEnhanced = false
 
-  if (llmText) {
-    try {
-      const parsed = JSON.parse(llmText)
-      if (typeof parsed.headline === 'string' && parsed.headline.trim()) {
-        headline = parsed.headline.trim()
-        aiEnhanced = true
-      }
-      if (Array.isArray(parsed.questions) && parsed.questions.length >= 2) {
-        questions = parsed.questions.slice(0, 3).map((q: unknown) => String(q))
-        aiEnhanced = true
-      }
-    } catch {
-      // Keep fallback
+  const parsed = parseLlmJson<any>(llmText)
+  if (parsed) {
+    if (typeof parsed.headline === 'string' && parsed.headline.trim()) {
+      headline = parsed.headline.trim()
+      aiEnhanced = true
+    }
+    if (Array.isArray(parsed.questions) && parsed.questions.length >= 2) {
+      questions = parsed.questions.slice(0, 3).map((q: unknown) => String(q))
+      aiEnhanced = true
     }
   }
 
@@ -600,18 +798,12 @@ export async function generateBioOptions(form: any, lang: 'en' | 'hi'): Promise<
     maxTokens: 420,
   })
 
-  if (llmRes) {
-    try {
-      const parsed = JSON.parse(llmRes)
-      if (Array.isArray(parsed.options) && parsed.options.length > 0) {
-        return parsed.options.slice(0, 2).map((o: any, idx: number) => ({
-          style: String(o?.style || localOptions[idx]?.style || 'Option'),
-          text: String(o?.text || ''),
-        })).filter((o: { text: string }) => Boolean(o.text))
-      }
-    } catch {
-      // Fallback
-    }
+  const parsed = parseLlmJson<any>(llmRes)
+  if (Array.isArray(parsed?.options) && parsed.options.length > 0) {
+    return parsed.options.slice(0, 2).map((o: any, idx: number) => ({
+      style: String(o?.style || localOptions[idx]?.style || 'Option'),
+      text: String(o?.text || ''),
+    })).filter((o: { text: string }) => Boolean(o.text))
   }
 
   return localOptions
@@ -648,15 +840,9 @@ export async function generateIcebreakers(me: any, other: any, lang: 'en' | 'hi'
     maxTokens: 250,
   })
 
-  if (llmRes) {
-    try {
-      const parsed = JSON.parse(llmRes)
-      if (Array.isArray(parsed.starters) && parsed.starters.length >= 2) {
-        return parsed.starters.slice(0, 3).map((s: unknown) => String(s))
-      }
-    } catch {
-      // Fallback
-    }
+  const parsed = parseLlmJson<any>(llmRes)
+  if (Array.isArray(parsed?.starters) && parsed.starters.length >= 2) {
+    return parsed.starters.slice(0, 3).map((s: unknown) => String(s))
   }
 
   return localStarters

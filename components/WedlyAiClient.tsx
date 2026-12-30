@@ -7,7 +7,7 @@ import { parseBiodataText, ParsedBiodata } from '@/lib/biodataParser'
 import { useLang } from '@/components/LanguageProvider'
 import {
   ArrowRight, Check, CheckCircle2, Crown, FileText,
-  Heart, Loader2, Mic, MicOff, ShieldCheck, Sparkles, X
+  Heart, Loader2, Mic, MicOff, RotateCcw, ShieldCheck, Sparkles, X
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -32,6 +32,9 @@ interface ChatMessage {
   from: 'user' | 'bot'
   text: string
   matches?: AiMatchCard[]
+  filterTags?: string[]
+  suggestions?: string[]
+  appliedCriteria?: any
   requiresAuth?: boolean
   needsOnboard?: boolean
   quotaReached?: boolean
@@ -60,12 +63,14 @@ export default function WedlyAiClient({
   const [biodataText, setBiodataText] = useState('')
   const [parsedBiodata, setParsedBiodata] = useState<ParsedBiodata | null>(null)
 
+  const initialGreeting = lang === 'hi'
+    ? 'नमस्ते 🙏 मैं Wedly AI सहायक हूँ। शहर, उम्र या नौकरी बोलकर/लिखकर सीधे लाइव रिश्ते पूछें — या WhatsApp बायोडाटा पेस्ट करें!'
+    : 'Namaste 🙏 I am Wedly AI Sahayak. Ask by voice or text for verified matches by city, age, job, or Gotra!'
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       from: 'bot',
-      text: lang === 'hi'
-        ? 'नमस्ते 🙏 मैं Wedly AI सहायक हूँ। आप बोलकर या लिखकर अपने समाज, शहर, नौकरी या गोत्र के अनुसार सीधे लाइव रिश्ते पूछ सकते हैं — या WhatsApp बायोडाटा पेस्ट कर सकते हैं!'
-        : 'Namaste 🙏 I am Wedly AI Sahayak. Ask by voice or text for verified matches by city, profession, age, or Gotra — or paste a WhatsApp biodata to auto-fill!',
+      text: initialGreeting,
     },
   ])
 
@@ -109,9 +114,20 @@ export default function WedlyAiClient({
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages, thinking])
 
+  function resetConversation() {
+    setMessages([{ from: 'bot', text: initialGreeting }])
+    setInput('')
+  }
+
   async function sendMessage(override?: string) {
     const text = (override ?? input).trim()
     if (!text || thinking) return
+
+    const recentHistory = messages.slice(-6).map(m => ({
+      role: (m.from === 'bot' ? 'assistant' : 'user') as 'user' | 'assistant',
+      content: m.text,
+    }))
+    const lastCriteria = [...messages].reverse().find(m => m.appliedCriteria)?.appliedCriteria
 
     setMessages(prev => [...prev, { from: 'user', text }])
     if (!override) setInput('')
@@ -127,7 +143,12 @@ export default function WedlyAiClient({
       const res = await fetch('/api/ai/assistant', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ message: text, lang }),
+        body: JSON.stringify({
+          message: text,
+          lang,
+          history: recentHistory,
+          previousCriteria: lastCriteria,
+        }),
       })
       const data = await res.json()
 
@@ -141,6 +162,9 @@ export default function WedlyAiClient({
           from: 'bot',
           text: data.reply,
           matches: Array.isArray(data.matches) ? data.matches : [],
+          filterTags: Array.isArray(data.filterTags) ? data.filterTags : [],
+          suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
+          appliedCriteria: data.appliedCriteria || undefined,
           requiresAuth: Boolean(data.requiresAuthForMatches),
           needsOnboard: Boolean(data.needsOnboard),
           quotaReached: Boolean(data.quotaReached),
@@ -235,19 +259,27 @@ export default function WedlyAiClient({
     } catch {}
   }
 
-  const quickPrompts = myProfile
+  const starterPrompts = myProfile
     ? [
-        t('Show Gotra-safe matches in Bhopal or Jabalpur', 'भोपाल या जबलपुर में गोत्र-सुरक्षित रिश्ते दिखाओ'),
-        t('Find Govt job or Teacher matches', 'सरकारी नौकरी या शिक्षक वाले रिश्ते दिखाओ'),
-        t('Matches in my city under 28', 'मेरे शहर में 28 वर्ष से कम उम्र के रिश्ते'),
+        t('Matches under 28 years', '28 वर्ष से कम रिश्ते दिखाओ'),
+        t('Gotra-safe matches in Bhopal or Jabalpur', 'भोपाल या जबलपुर में गोत्र-सुरक्षित रिश्ते'),
+        t('Govt job or Teacher matches', 'सरकारी नौकरी या शिक्षक वाले रिश्ते'),
         t('Next Samaj Sammelan details?', 'अगला परिचय सम्मेलन कब है?'),
       ]
     : [
         t('How many verified profiles are live?', 'अभी कितनी प्रोफ़ाइल लाइव हैं?'),
         t('When is the next Samaj Sammelan?', 'अगला परिचय सम्मेलन कब है?'),
-        t('Show Free vs Silver plan details', 'Free और Silver प्लान में क्या मिलता है?'),
-        t('Find matches in Madhya Pradesh', 'मध्य प्रदेश के रिश्ते दिखाओ'),
+        t('Show Free vs Silver plan details', 'Free vs Silver प्लान देखें'),
+        t('Matches in Madhya Pradesh', 'मध्य प्रदेश के रिश्ते दिखाओ'),
       ]
+
+  const lastBotMsg = [...messages].reverse().find(m => m.from === 'bot')
+  const visibleSuggestions =
+    messages.length <= 1
+      ? starterPrompts
+      : Array.isArray(lastBotMsg?.suggestions) && lastBotMsg.suggestions.length > 0
+        ? lastBotMsg.suggestions
+        : []
 
   const isFull = variant === 'full'
 
@@ -275,6 +307,17 @@ export default function WedlyAiClient({
         </div>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
+          {messages.length > 1 && mode === 'chat' && (
+            <button
+              type="button"
+              onClick={resetConversation}
+              title={t('New Chat', 'नई खोज शुरू करें')}
+              aria-label={t('Reset chat', 'नई खोज')}
+              className="w-8 h-8 rounded-xl bg-white/80 hover:bg-orange-100 text-[#9a3412] flex items-center justify-center border border-orange-200/70"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
           {!isFull && (
             <Link
               href="/assistant"
@@ -330,6 +373,19 @@ export default function WedlyAiClient({
                       : 'bg-white border border-orange-100 text-stone-800 rounded-tl-sm'}`}
                 >
                   {m.text}
+
+                  {m.filterTags && m.filterTags.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {m.filterTags.map((tag, tIdx) => (
+                        <span
+                          key={tIdx}
+                          className="text-[10px] font-bold bg-orange-50 text-[#9a3412] border border-orange-200/80 px-2 py-0.5 rounded-full"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {m.requiresAuth && (
                     <div className="mt-2.5 pt-2.5 border-t border-orange-100 flex flex-wrap gap-2">
@@ -473,19 +529,26 @@ export default function WedlyAiClient({
             )}
           </div>
 
-          {/* Quick Smart Prompts */}
-          <div className="px-3 py-2 flex sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar border-t border-orange-100 bg-white flex-shrink-0">
-            {quickPrompts.map(q => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => sendMessage(q)}
-                className="text-[11px] bg-[#fffaf6] hover:bg-orange-50 border border-orange-200/80 text-[#7c2d12] font-semibold px-3 py-1.5 rounded-full whitespace-nowrap transition-colors"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
+          {/* Starter prompts ONLY on first message; dynamic contextual follow-ups thereafter */}
+          {!thinking && visibleSuggestions.length > 0 && (
+            <div className="px-3 py-2 flex sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-orange-100 bg-white flex-shrink-0">
+              {messages.length > 1 && (
+                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider whitespace-nowrap mr-0.5">
+                  {t('Next:', 'सुझाव:')}
+                </span>
+              )}
+              {visibleSuggestions.map(q => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => sendMessage(q)}
+                  className="text-[11px] bg-[#fffaf6] hover:bg-orange-50 border border-orange-200/80 text-[#7c2d12] font-semibold px-3 py-1.5 rounded-full whitespace-nowrap transition-colors"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Voice + Text Composer */}
           <form
