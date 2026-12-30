@@ -7,7 +7,7 @@ import Link from 'next/link'
 import {
     ArrowLeft, Phone, MoreVertical, Send,
     Smile, CheckCheck, Check, Crown,
-    UserX, HeartOff, X
+    UserX, HeartOff, X, Sparkles
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import { useLang } from '@/components/LanguageProvider'
@@ -58,6 +58,8 @@ export default function ChatPage() {
     const [isBlocked, setIsBlocked] = useState(false)
     const [confirmAction, setConfirmAction] = useState<'unmatch' | 'block' | null>(null)
     const [actionBusy, setActionBusy] = useState(false)
+    const [aiStarters, setAiStarters] = useState<string[]>([])
+    const [loadingStarters, setLoadingStarters] = useState(false)
 
     const bottomRef = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLInputElement>(null)
@@ -68,6 +70,38 @@ export default function ChatPage() {
     const callChannelRef = useRef<any>(null)
 
     const isOnline = Boolean(otherProfile?.id && onlineUsers.has(otherProfile.id))
+
+    useEffect(() => {
+        if (loading || isBlocked || !otherProfile?.id || messages.length > 0) return
+        let active = true
+        async function fetchIcebreakers() {
+            setLoadingStarters(true)
+            try {
+                const { data: { session } } = await supabase.auth.getSession()
+                const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+                if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
+                const res = await fetch('/api/ai/insights', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        mode: 'icebreakers',
+                        targetProfileId: otherProfile!.id,
+                        lang,
+                    }),
+                })
+                if (res.ok) {
+                    const data = await res.json()
+                    if (active && Array.isArray(data.starters)) setAiStarters(data.starters)
+                }
+            } catch {
+                // Keep empty cleanly
+            } finally {
+                if (active) setLoadingStarters(false)
+            }
+        }
+        fetchIcebreakers()
+        return () => { active = false }
+    }, [loading, isBlocked, otherProfile?.id, messages.length, lang])
 
     async function markChatRead(targetChatId: string) {
         try {
@@ -565,13 +599,14 @@ export default function ChatPage() {
 
                     {messages.length === 0 && !isBlocked && (
                         <div className="text-center py-8 px-2">
-                            <p className="text-stone-400 text-sm mb-4">{t('No messages yet — say hello! 👋', 'अभी कोई संदेश नहीं — नमस्ते कहें! 👋')}</p>
+                            <p className="text-stone-400 text-xs sm:text-sm mb-3 flex items-center justify-center gap-1.5">
+                                <Sparkles className="w-3.5 h-3.5 text-[#c2410c]" />
+                                {loadingStarters
+                                    ? t('Generating AI family conversation starters…', 'AI से परिचय संदेश तैयार हो रहे हैं…')
+                                    : t('AI-Suggested First Messages for Your Families:', 'दोनों परिवारों के लिए AI द्वारा सुझाए परिचय संदेश:')}
+                            </p>
                             <div className="flex flex-wrap justify-center gap-2">
-                                {[
-                                    t('Namaste 🙏 Loved your profile', 'नमस्ते 🙏 आपकी प्रोफाइल बहुत अच्छी लगी'),
-                                    t('Can our families connect?', 'क्या दोनों परिवार आपस में बात कर सकते हैं?'),
-                                    t('Tell me more about your work 😊', 'अपने काम व परिवार के बारे में बताएं 😊'),
-                                ].map(starter => (
+                                {aiStarters.map(starter => (
                                     <button
                                         key={starter}
                                         type="button"
@@ -579,7 +614,7 @@ export default function ChatPage() {
                                             setNewMsg(starter)
                                             inputRef.current?.focus()
                                         }}
-                                        className="text-xs bg-white hover:bg-orange-50 border border-orange-200 text-[#7c2d12] font-medium px-3 py-2 rounded-xl transition-colors shadow-sm"
+                                        className="text-xs bg-white hover:bg-orange-50 border border-orange-200 text-[#7c2d12] font-medium px-3 py-2 rounded-xl transition-colors shadow-sm text-left max-w-xs"
                                     >
                                         {starter}
                                     </button>

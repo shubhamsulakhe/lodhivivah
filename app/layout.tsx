@@ -6,6 +6,7 @@ import { LanguageProvider } from '@/components/LanguageProvider'
 import PwaManager from '@/components/PwaManager'
 import MobileBottomNav from '@/components/MobileBottomNav'
 import { PresenceProvider } from '@/components/PresenceProvider'
+import WedlyAiWidget from '@/components/WedlyAiWidget'
 
 export const viewport: Viewport = {
   themeColor: '#ea580c',
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {children}
             <IncomingCallBanner />
             <PwaManager />
+            <WedlyAiWidget />
             <MobileBottomNav />
           <Toaster
             position="top-right"

@@ -916,10 +916,10 @@ function DashboardContent() {
               </h3>
               <div className="grid grid-cols-2 gap-2.5">
                 {[
+                  { href: '/assistant', icon: Sparkles, label: t('AI Match ✨', 'AI सहायक ✨'), bg: 'bg-gradient-to-br from-orange-100 to-amber-100 text-[#c2410c]' },
                   { href: '/profiles', icon: Search, label: t('Find Match', 'रिश्ते खोजें'), bg: 'bg-orange-50 text-[#c2410c]' },
                   { href: '/chat', icon: MessageCircle, label: t('Inbox', 'संदेश'), bg: 'bg-emerald-50 text-emerald-700' },
                   { href: '/events', icon: CalendarHeart, label: t('Events', 'सम्मेलन'), bg: 'bg-amber-50 text-amber-700' },
-                  { href: '/profile/edit', icon: Edit, label: t('Edit Bio', 'बायोडाटा'), bg: 'bg-rose-50 text-rose-700' },
                 ].map(item => (
                   <Link key={item.href} href={item.href}
                     className="rounded-2xl border border-orange-100/80 p-3 hover:border-orange-300 hover:bg-[#fffaf6] transition-all flex flex-col gap-2 card-interactive">

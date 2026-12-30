@@ -12,7 +12,7 @@ import Footer from '@/components/Footer'
 import Link from 'next/link'
 import {
   Search, SlidersHorizontal, Heart, Crown, X,
-  Check, ShieldCheck, MessageCircle, Layers, LayoutGrid
+  Check, ShieldCheck, MessageCircle, Layers, LayoutGrid, Sparkles
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import { UpgradeBar } from '@/components/PremiumNudge'
@@ -330,6 +330,14 @@ export default function ProfilesPage() {
               <SlidersHorizontal className="w-4 h-4" />
               <span className="hidden sm:inline">{t('Filters', 'फ़िल्टर')}</span>
             </button>
+            <Link
+              href="/assistant"
+              title={t('Ask AI by voice or Hindi/English', 'बोलकर AI से रिश्ते पूछें')}
+              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#ea580c] to-[#c2410c] hover:from-[#c2410c] hover:to-[#9a3412] text-white text-xs sm:text-sm font-bold shadow-sm flex-shrink-0 transition-all"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('Ask AI', 'AI खोज')}</span>
+            </Link>
           </div>
 
           <div className="flex items-center justify-between gap-2 flex-wrap">

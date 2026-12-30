@@ -10,7 +10,8 @@ import {
   Heart, MessageCircle, Phone, Crown, Shield,
   MapPin, Briefcase, GraduationCap, Users, Check,
   ChevronLeft, ChevronRight, Flag, Share2, CheckCheck,
-  Calendar, Home, Star, Download, X, ZoomIn, ShieldCheck
+  Calendar, Home, Star, Download, X, ZoomIn, ShieldCheck,
+  Sparkles, Loader2
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import { Notifications } from '@/lib/notifications'
@@ -57,6 +58,8 @@ export default function ProfileDetailPage() {
   const [activePhotoIdx, setActivePhotoIdx] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [dossierTab, setDossierTab] = useState<DossierTab>('overview')
+  const [aiReport, setAiReport] = useState<any>(null)
+  const [loadingAiReport, setLoadingAiReport] = useState(false)
 
   useEffect(() => { loadAll() }, [profileId])
 
@@ -256,6 +259,32 @@ export default function ProfileDetailPage() {
       navigator.share({ title: profile.name, text }).catch(() => {})
     } else {
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+    }
+  }
+
+  async function loadAiReport() {
+    if (!profile?.id || loadingAiReport) return
+    setLoadingAiReport(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
+      const res = await fetch('/api/ai/insights', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: 'compatibility',
+          targetProfileId: profile.id,
+          lang,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || 'Could not analyze compatibility')
+      setAiReport(data.report)
+    } catch {
+      toast.error(t('Could not load AI report right now', 'अभी AI रिपोर्ट तैयार नहीं हो सकी'))
+    } finally {
+      setLoadingAiReport(false)
     }
   }
 
@@ -622,6 +651,75 @@ export default function ProfileDetailPage() {
 
                 {dossierTab === 'overview' && (
                   <div className="p-5 space-y-5 animate-fade-up">
+                    {/* AI Family Compatibility Report Card */}
+                    <div className="bg-gradient-to-br from-[#fff5eb] via-[#fffaf6] to-amber-50/70 border border-orange-200 rounded-2xl p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-xl bg-[#c2410c] text-white flex items-center justify-center flex-shrink-0">
+                            <Sparkles className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-black text-[#431407]">
+                              {t('AI Family & Gotra Compatibility Advisor', 'AI पारिवारिक व गोत्र मिलान रिपोर्ट')}
+                            </p>
+                            <p className="text-[11px] text-stone-500">
+                              {t('Detailed alignment & conversation checklist for families', 'दोनों परिवारों के लिए तालमेल विश्लेषण और चर्चा बिंदु')}
+                            </p>
+                          </div>
+                        </div>
+                        {!aiReport && (
+                          <button
+                            type="button"
+                            onClick={loadAiReport}
+                            disabled={loadingAiReport}
+                            className="inline-flex items-center gap-1.5 bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-bold px-3.5 py-2 rounded-xl transition-colors shadow-sm disabled:opacity-60"
+                          >
+                            {loadingAiReport ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                            {loadingAiReport ? t('Analyzing…', 'जाँच हो रही…') : t('Analyze Match ✨', 'AI रिपोर्ट देखें ✨')}
+                          </button>
+                        )}
+                      </div>
+
+                      {aiReport && (
+                        <div className="mt-3.5 pt-3.5 border-t border-orange-200/70 space-y-3 animate-fade-up">
+                          <p className="text-xs sm:text-sm font-bold text-[#7c2d12] bg-white border border-orange-100 rounded-xl px-3.5 py-2.5">
+                            {aiReport.headline}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {aiReport.pillars?.map((pillar: any, idx: number) => (
+                              <div key={idx} className="bg-white rounded-xl p-3 border border-orange-100">
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                  <span className="text-[11px] font-bold text-[#431407]">{pillar.title}</span>
+                                  <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase
+                                    ${pillar.status === 'strong' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : pillar.status === 'attention' ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                        : 'bg-orange-50 text-orange-700 border border-orange-200'}`}>
+                                    {pillar.status === 'strong' ? t('Strong', 'उत्तम') : pillar.status === 'attention' ? t('Discuss', 'ध्यान दें') : t('Good', 'अच्छा')}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-stone-600 leading-relaxed">{pillar.summary}</p>
+                              </div>
+                            ))}
+                          </div>
+                          {Array.isArray(aiReport.conversationQuestions) && aiReport.conversationQuestions.length > 0 && (
+                            <div className="bg-white rounded-xl p-3 border border-orange-100">
+                              <p className="text-[10px] font-extrabold text-[#c2410c] uppercase tracking-wider mb-1.5">
+                                {t('Suggested Family Discussion Points', 'परिवार से चर्चा के सुझाव')}
+                              </p>
+                              <ul className="space-y-1 text-[11px] text-stone-700">
+                                {aiReport.conversationQuestions.map((q: string, qIdx: number) => (
+                                  <li key={qIdx} className="flex items-start gap-1.5">
+                                    <span className="text-[#c2410c] font-bold">•</span>
+                                    <span>{q}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
                     {profile.about_me && (
                       <div>
                         <h2 className="font-bold text-[#431407] text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5">

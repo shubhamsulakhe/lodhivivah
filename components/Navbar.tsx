@@ -49,6 +49,7 @@ export default function Navbar() {
   const NAV_LINKS = [
     { href:'/',          label: t('Home', 'होम')              },
     { href:'/profiles',  label: t('Find Match', 'रिश्ते खोजें') },
+    { href:'/assistant', label: t('AI Match ✨', 'AI सहायक ✨') },
     { href:'/events',    label: t('Events 🎊', 'सम्मेलन 🎊')  },
     { href:'/premium',   label: t('Premium ✦', 'प्रीमियम ✦')  },
   ]

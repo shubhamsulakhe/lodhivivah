@@ -95,7 +95,7 @@ export default function PwaManager() {
   }
 
   return (
-    <div className="fixed bottom-20 md:bottom-5 left-3 right-3 sm:left-auto sm:right-5 sm:w-96 z-40">
+    <div className={`${pathname === '/' ? 'hidden md:block ' : ''}print:hidden fixed bottom-36 md:bottom-5 left-3 right-3 md:left-5 md:right-auto md:w-96 z-30`}>
       <div className="bg-white/95 backdrop-blur-xl border border-orange-200 rounded-2xl p-3.5 shadow-[0_12px_36px_rgba(67,20,7,0.14)] flex items-center gap-3">
         <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#7c2d12] via-[#c2410c] to-[#f97316] flex items-center justify-center flex-shrink-0 shadow-sm">
           <Smartphone className="w-5 h-5 text-white" />

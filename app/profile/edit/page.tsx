@@ -6,7 +6,7 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import {
   Save, Camera, Loader2, ArrowLeft,
-  Check, Trash2, Star, X, ShieldCheck, ImagePlus
+  Check, Trash2, Star, X, ShieldCheck, ImagePlus, Sparkles
 } from 'lucide-react'
 import { STATES, EDUCATION, OCCUPATION, GOTRA, INCOME, HEIGHTS } from '@/lib/utils'
 import { useLang } from '@/components/LanguageProvider'
@@ -49,6 +49,8 @@ export default function ProfileEditPage() {
   const [photos, setPhotos] = useState<PhotoItem[]>([])
   const [activeSection, setActiveSection] = useState('basic')
   const [photoUploading, setPhotoUploading] = useState(false)
+  const [aiBioLoading, setAiBioLoading] = useState(false)
+  const [aiBioOptions, setAiBioOptions] = useState<{ style: string; text: string }[]>([])
 
   useEffect(() => { loadProfile() }, [])
 
@@ -77,6 +79,29 @@ export default function ProfileEditPage() {
   }
 
   function update(k: string, v: any) { setForm((p: any) => ({ ...p, [k]: v })) }
+
+  async function handleGenerateAiBio() {
+    if (aiBioLoading) return
+    setAiBioLoading(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
+      const res = await fetch('/api/ai/insights', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ mode: 'bio', form, lang }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || 'Could not generate bio')
+      setAiBioOptions(data.options || [])
+      toast.success(t('✨ 2 bio options generated!', '✨ AI ने 2 परिचय विकल्प तैयार किए!'))
+    } catch {
+      toast.error(t('Could not generate AI bio right now', 'अभी AI परिचय तैयार नहीं हो सका'))
+    } finally {
+      setAiBioLoading(false)
+    }
+  }
 
   async function handleSave() {
     setSaving(true)
@@ -615,7 +640,44 @@ export default function ProfileEditPage() {
           {/* ABOUT */}
           {activeSection === 'about' && (
             <div className="space-y-4">
-              <h2 className="font-bold text-stone-800 mb-4">{t('About You · अपने बारे में', 'अपने बारे में')}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h2 className="font-bold text-stone-800">{t('About You · अपने बारे में', 'अपने बारे में')}</h2>
+                <button
+                  type="button"
+                  onClick={handleGenerateAiBio}
+                  disabled={aiBioLoading}
+                  className="inline-flex items-center gap-1.5 bg-gradient-to-r from-[#ea580c] to-[#c2410c] hover:from-[#c2410c] hover:to-[#9a3412] text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition-all disabled:opacity-60"
+                >
+                  {aiBioLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  {t('Write Bio with AI ✨', 'AI से परिचय लिखवाएं ✨')}
+                </button>
+              </div>
+
+              {aiBioOptions.length > 0 && (
+                <div className="bg-orange-50/70 border border-orange-200 rounded-2xl p-3.5 space-y-2.5 animate-fade-up">
+                  <p className="text-[11px] font-bold text-[#9a3412]">
+                    {t('Tap an AI draft to use & customize:', 'पसंदीदा AI परिचय चुनने के लिए क्लिक करें:')}
+                  </p>
+                  {aiBioOptions.map((opt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        update('about_me', opt.text)
+                        setAiBioOptions([])
+                        toast.success(t('Bio applied!', 'परिचय भर दिया गया!'))
+                      }}
+                      className="w-full text-left bg-white hover:bg-orange-50 border border-orange-200/80 rounded-xl p-3 transition-colors"
+                    >
+                      <span className="text-[10px] font-extrabold text-[#c2410c] uppercase tracking-wide block mb-1">
+                        {opt.style} · {t('Tap to apply →', 'चुनें →')}
+                      </span>
+                      <p className="text-xs text-stone-700 leading-relaxed">{opt.text}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div>
                 <label className={labelClass}>{t('About Yourself', 'स्वयं एवं परिवार का परिचय')}</label>
                 <textarea value={form.about_me || ''}

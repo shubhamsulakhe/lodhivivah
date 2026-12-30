@@ -5,43 +5,23 @@ import { supabase } from '@/lib/supabase/client'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import { useLang } from '@/components/LanguageProvider'
-import { parseBiodataText, ParsedBiodata } from '@/lib/biodataParser'
+import { COMMUNITIES as BASE_COMMUNITIES } from '@/lib/communities'
 import {
-  Heart, MessageCircle, Phone, Shield, Star, CalendarHeart, Download,
-  ChevronRight, Check, Users, Sparkles, ArrowRight, FileText, CheckCircle2, BellRing
+  Heart, MessageCircle, Shield, CalendarHeart, Download,
+  ChevronRight, Check, Sparkles, ArrowRight, FileText, BellRing
 } from 'lucide-react'
 
-const COMMUNITIES = [
-  { name: 'Lodhi Kshatriya', hindi: 'लोधी क्षत्रिय',  count: 'Live', active: true },
-  { name: 'Pawar Samaj',     hindi: 'पवार समाज',      count: 'Live', active: true },
-  { name: 'Kirar Samaj',     hindi: 'किरार समाज',     count: 'Live', active: true },
-  { name: 'Kurmi Samaj',     hindi: 'कुर्मी समाज',    count: 'Live', active: true },
-  { name: 'Yadav Samaj',     hindi: 'यादव समाज',      count: 'Live', active: true },
-  { name: 'Teli Samaj',      hindi: 'तेली समाज',      count: 'Live', active: true },
-  { name: 'Rajput Samaj',    hindi: 'राजपूत समाज',    count: 'Live', active: true },
-  { name: 'Brahmin & All',   hindi: 'ब्राह्मण व अन्य', count: 'Live', active: true },
-]
-
-const STEPS = [
-  {
-    icon: '📋', step: '01',
-    title: 'Register or Paste Biodata', hindi: '2 मिनट में रजिस्टर या पेस्ट करें',
-    desc: 'Sign up free or paste a WhatsApp biodata message — we auto-fill your profile in seconds.',
-    descHi: 'मुफ्त जुड़ें या WhatsApp बायोडाटा पेस्ट करें — जानकारी कुछ ही सेकंड में अपने आप भर जाएगी।'
-  },
-  {
-    icon: '🔍', step: '02',
-    title: 'Gotra & Match Check', hindi: 'गोत्र व तालमेल जाँचें',
-    desc: 'Browse verified profiles in your community with compatibility score and Gotra safety badge.',
-    descHi: 'अपने समाज की सत्यापित प्रोफाइल के साथ गोत्र सुरक्षा और मिलान प्रतिशत तुरंत देखें।'
-  },
-  {
-    icon: '💑', step: '03',
-    title: 'Connect & Share Card', hindi: 'चैट करें और बायोडाटा कार्ड भेजें',
-    desc: 'Send interest, chat live, download PNG biodata cards, or join online Parichay Sammelan.',
-    descHi: 'प्रस्ताव स्वीकार होते ही सुरक्षित चैट करें, बायोडाटा कार्ड डाउनलोड करें या सम्मेलन से जुड़ें।'
-  },
-]
+interface LiveSpotlight {
+  initial: string
+  displayName: string
+  gender: string
+  age: number | null
+  city: string
+  occ: string
+  edu: string
+  hasGotra: boolean
+  community: string
+}
 
 const FEATURES = [
   {
@@ -51,7 +31,13 @@ const FEATURES = [
     descHi: 'हर प्रोफाइल की मानवीय जाँच। कोई नकली प्रोफाइल नहीं।'
   },
   {
-    icon: FileText, bg: 'bg-orange-50', ic: 'text-[#c2410c]',
+    icon: Sparkles, bg: 'bg-orange-50', ic: 'text-[#c2410c]',
+    title: 'AI Voice Matchmaker', hindi: 'बोलकर AI से रिश्ते खोजें',
+    desc: 'Speak in Hindi or English — AI shortlists Gotra-safe verified matches in seconds.',
+    descHi: 'हिंदी या अंग्रेजी में बोलें — AI सेकंडों में गोत्र-सुरक्षित और सटीक रिश्ते खोजता है।'
+  },
+  {
+    icon: FileText, bg: 'bg-amber-50', ic: 'text-amber-700',
     title: 'WhatsApp Biodata Fill', hindi: 'WhatsApp बायोडाटा ऑटो-फिल',
     desc: 'Paste family WhatsApp text to auto-fill onboarding in seconds.',
     descHi: 'WhatsApp बायोडाटा पेस्ट करें और 10 सेकंड में प्रोफाइल तैयार करें।'
@@ -82,82 +68,63 @@ const FEATURES = [
   },
 ]
 
-const DEMO_PROFILES = [
-  { initial:'P', name:'Priya L.',  age:24, city:'Bhopal',   occ:'Teacher',          edu:'M.Sc, B.Ed',  score:94, gotra:'Kashyap',  color:'from-rose-100 to-orange-50',  tc:'text-rose-700'    },
-  { initial:'R', name:'Rahul S.',  age:27, city:'Jabalpur', occ:'Software Engg',    edu:'B.Tech',      score:91, gotra:'Bharadwaj',color:'from-amber-100 to-orange-50', tc:'text-amber-800'   },
-  { initial:'A', name:'Anita K.',  age:23, city:'Indore',   occ:'Doctor',           edu:'MBBS',        score:89, gotra:'Vatsa',    color:'from-orange-100 to-amber-50', tc:'text-orange-800'  },
-  { initial:'V', name:'Vikram Y.', age:29, city:'Nagpur',   occ:'Bank Officer',     edu:'MBA',         score:88, gotra:'Atri',     color:'from-emerald-100 to-teal-50', tc:'text-emerald-800' },
-  { initial:'S', name:'Sunita P.', age:25, city:'Raipur',   occ:'Lecturer',         edu:'M.A.',        score:87, gotra:'Gautam',   color:'from-pink-100 to-rose-50',    tc:'text-pink-700'    },
-  { initial:'M', name:'Manish T.', age:28, city:'Balaghat', occ:'Govt Employee',    edu:'B.E.',        score:86, gotra:'Sandilya', color:'from-blue-100 to-indigo-50',  tc:'text-blue-700'    },
+const SPOTLIGHT_GRADIENTS = [
+  { color: 'from-rose-100 to-orange-50', tc: 'text-rose-700' },
+  { color: 'from-amber-100 to-orange-50', tc: 'text-amber-800' },
+  { color: 'from-orange-100 to-amber-50', tc: 'text-orange-800' },
+  { color: 'from-emerald-100 to-teal-50', tc: 'text-emerald-800' },
+  { color: 'from-pink-100 to-rose-50', tc: 'text-pink-700' },
+  { color: 'from-blue-100 to-indigo-50', tc: 'text-blue-700' },
+]
+
+const STEPS = [
+  {
+    icon: '📋', step: '01',
+    title: 'Register or Paste Biodata', hindi: '2 मिनट में रजिस्टर या पेस्ट करें',
+    desc: 'Sign up free or paste a WhatsApp biodata message — AI auto-fills your profile in seconds.',
+    descHi: 'मुफ्त जुड़ें या WhatsApp बायोडाटा पेस्ट करें — जानकारी कुछ ही सेकंड में अपने आप भर जाएगी।'
+  },
+  {
+    icon: '✨', step: '02',
+    title: 'AI Voice & Gotra Match', hindi: 'AI व गोत्र मिलान',
+    desc: 'Ask Wedly AI in Hindi/English or swipe cards with Gotra safety & compatibility analysis.',
+    descHi: 'हिंदी में बोलकर AI से पूछें या स्वाइप कार्ड के साथ गोत्र सुरक्षा व मिलान देखें।'
+  },
+  {
+    icon: '💑', step: '03',
+    title: 'Connect & Samaj Events', hindi: 'चैट करें और सम्मेलन से जुड़ें',
+    desc: 'Send interest, use AI family icebreakers, download PNG cards, or join Parichay Sammelan.',
+    descHi: 'प्रस्ताव स्वीकार होते ही सुरक्षित चैट करें, बायोडाटा कार्ड डाउनलोड करें या सम्मेलन से जुड़ें।'
+  },
 ]
 
 export default function HomePage() {
   const { lang, t } = useLang()
-  const [count, setCount]             = useState(115)
+  const [count, setCount]             = useState<number | null>(null)
+  const [stateCount, setStateCount]   = useState<number | null>(null)
+  const [communityCounts, setCommunityCounts] = useState<Record<string, number>>({})
+  const [spotlights, setSpotlights]   = useState<LiveSpotlight[]>([])
   const [isLoggedIn, setIsLoggedIn]   = useState(false)
   const [activeCom, setActiveCom]     = useState(0)
   const [spotlightIdx, setSpotlightIdx] = useState(0)
   const [liveEvent, setLiveEvent]     = useState<{ title: string; title_hindi?: string; registration_count?: number } | null>(null)
-  const [chatOpen, setChatOpen]       = useState(false)
-  const [assistantMode, setAssistantMode] = useState<'chat' | 'biodata'>('chat')
-  const [biodataText, setBiodataText] = useState('')
-  const [parsedBiodata, setParsedBiodata] = useState<ParsedBiodata | null>(null)
-  const [chatMsg, setChatMsg]         = useState('')
-  const [chatHistory, setChatHistory] = useState([
-    { from:'bot', text:'नमस्ते! 🙏 मैं Wedly Assistant हूँ। Register करने में, plans जानने में मदद कर सकता हूँ — या "Paste Biodata" में WhatsApp बायोडाटा पेस्ट करके 10 सेकंड में प्रोफाइल शुरू करें!' }
-  ])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setIsLoggedIn(Boolean(session?.user))
     })
-    supabase.from('profiles')
-      .select('id', { count:'exact', head:true })
-      .eq('status','approved')
-      .then(({ count:c }) => { if (c && c > 0) setCount(c) })
-    fetch('/api/events', { cache: 'no-store' })
+    fetch('/api/stats/live', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(d => {
-        if (d?.events?.[0]) setLiveEvent(d.events[0])
+        if (!d) return
+        if (typeof d.totalProfiles === 'number') setCount(d.totalProfiles)
+        if (typeof d.totalStates === 'number') setStateCount(d.totalStates)
+        if (d.communityCounts) setCommunityCounts(d.communityCounts)
+        if (Array.isArray(d.spotlights)) setSpotlights(d.spotlights)
+        if (d.liveEvents?.[0]) setLiveEvent(d.liveEvents[0])
       })
       .catch(() => {})
   }, [])
-
-  const botReplies: Record<string,string> = {
-    register:  'रजिस्ट्रेशन बिल्कुल मुफ्त है! ऊपर "मुफ्त रजिस्टर करें" पर click करें। 5 मिनट में profile बनाएं। 24 घंटे में हमारी team verify करेगी। 😊',
-    plan:      'Free: profile देखें + interest भेजें। Silver ₹199/month: unlimited contacts। Gold ₹399/month: voice calls + premium features। सब free से शुरू होता है! ✨',
-    free:      'हाँ! Register, browse, interest — सब मुफ्त। Contact details के लिए Silver लें। Fake profile नहीं, सब verified है। 🆓',
-    community: 'अभी Lodhi Kshatriya available है। जल्द Yadav, Kurmi, Kirar, Teli, Rajput, Brahmin भी आएंगे। आपकी community add करवाने के लिए contact करें! 🏘️',
-    safe:      'हर profile हमारी team manually verify करती है। Ladies का number तब तक hide रहता है जब तक वो share न करें। 100% safe! 🔒',
-  }
-
-  function sendChat(overrideText?: string) {
-    const text = (overrideText ?? chatMsg).trim()
-    if (!text) return
-    setChatHistory(p => [...p, { from:'user', text }])
-    if (!overrideText) setChatMsg('')
-    const lower = text.toLowerCase()
-    let reply = t(
-      'Got your question! Register free or explore plans anytime on wedly.co.in 🙏',
-      'आपका सवाल हमें मिल गया! अधिक जानकारी के लिए wedly.co.in पर जाएं। 🙏'
-    )
-    if (lower.includes('register') || lower.includes('रजिस्टर')) reply = botReplies.register
-    else if (lower.includes('plan') || lower.includes('price') || lower.includes('cost') || lower.includes('₹')) reply = botReplies.plan
-    else if (lower.includes('free') || lower.includes('मुफ्त')) reply = botReplies.free
-    else if (lower.includes('community') || lower.includes('samaj') || lower.includes('समाज') || lower.includes('caste')) reply = botReplies.community
-    else if (lower.includes('safe') || lower.includes('fake') || lower.includes('secure') || lower.includes('verified')) reply = botReplies.safe
-    setTimeout(() => setChatHistory(p => [...p, { from:'bot', text: reply }]), 500)
-  }
-
-  function handleParseBiodata() {
-    const clean = biodataText.trim()
-    if (!clean) return
-    const parsed = parseBiodataText(clean)
-    setParsedBiodata(parsed)
-    try {
-      sessionStorage.setItem('wedly_prefill', JSON.stringify(parsed))
-    } catch {}
-  }
 
   return (
     <div className="min-h-screen bg-[#fffaf6] overflow-x-hidden pb-24 md:pb-0">
@@ -205,7 +172,7 @@ export default function HomePage() {
                               px-4 py-1.5 rounded-full mb-5">
                 <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"/>
                 <span className="text-xs font-bold text-[#9a3412] tracking-wide">
-                  {count}+ {t('Verified Profiles Live', 'सत्यापित प्रोफाइल लाइव')}
+                  {count !== null ? `${count}+ ` : ''}{t('Verified Profiles Live', 'सत्यापित प्रोफाइल लाइव')}
                 </span>
               </div>
 
@@ -245,7 +212,7 @@ export default function HomePage() {
                 {!isLoggedIn ? (
                   <button
                     type="button"
-                    onClick={() => { setChatOpen(true); setAssistantMode('biodata') }}
+                    onClick={() => window.dispatchEvent(new CustomEvent('wedly:open-ai', { detail: { mode: 'biodata' } }))}
                     className="flex items-center justify-center gap-2 bg-white
                                border-2 border-orange-200 text-[#9a3412] font-bold
                                text-sm px-6 py-4 rounded-2xl transition-all
@@ -255,23 +222,23 @@ export default function HomePage() {
                     {t('Paste WhatsApp Biodata', 'WhatsApp बायोडाटा पेस्ट करें')}
                   </button>
                 ) : (
-                  <Link href="/profiles"
+                  <Link href="/assistant"
                     className="flex items-center justify-center gap-2 bg-white
                                border-2 border-orange-200 text-[#9a3412] font-bold
                                text-base px-7 py-4 rounded-2xl transition-all
                                hover:bg-orange-50">
-                    {t('Browse Profiles', 'प्रोफाइल देखें')}
-                    <ChevronRight className="w-4 h-4" />
+                    <Sparkles className="w-4 h-4 text-[#c2410c]" />
+                    {t('Ask AI Matchmaker', 'AI से रिश्ते पूछें')}
                   </Link>
                 )}
               </div>
 
               <div className="flex items-center justify-center lg:justify-start gap-5 sm:gap-8">
                 {[
-                  { v:`${count}+`, l: t('Profiles', 'प्रोफाइल') },
-                  { v:'11+',       l: t('Communities', 'समाज') },
-                  { v:'₹0',        l: t('Register', 'रजिस्ट्रेशन') },
-                  { v:'Live',      l: t('Chat & Calls', 'चैट व कॉल') },
+                  { v: count !== null ? `${count}+` : 'Live', l: t('Profiles', 'प्रोफाइल') },
+                  { v: `${BASE_COMMUNITIES.length}`,          l: t('Communities', 'समाज') },
+                  { v: stateCount !== null ? `${stateCount}+` : 'Live', l: t('States', 'राज्य') },
+                  { v: 'AI + Live',                           l: t('Match & Chat', 'AI व चैट') },
                 ].map(s => (
                   <div key={s.l} className="text-center lg:text-left">
                     <div className="text-xl sm:text-2xl font-black text-[#7c2d12]"
@@ -296,66 +263,87 @@ export default function HomePage() {
                   </span>
                 </div>
 
-                {/* Spotlight Interactive Card */}
+                {/* Spotlight Live Anonymized Card */}
                 <div className="p-4 bg-[#fffaf6]">
-                  {(() => {
-                    const spot = DEMO_PROFILES[spotlightIdx]
+                  {spotlights.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-orange-100 p-5 text-center space-y-2 mb-3">
+                      <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-200 flex items-center justify-center mx-auto">
+                        <Sparkles className="w-5 h-5 text-[#c2410c]" />
+                      </div>
+                      <p className="font-bold text-sm text-[#431407]">
+                        {count !== null ? `${count}+ ${t('Verified Families Active', 'सत्यापित परिवार सक्रिय')}` : t('Loading live verified profiles…', 'लाइव सत्यापित प्रोफाइल लोड हो रही हैं…')}
+                      </p>
+                      <p className="text-xs text-stone-500">
+                        {t('Gotra-checked, manually verified Indian community profiles.', 'गोत्र-जाँच व मानवीय सत्यापन के साथ सुरक्षित प्रोफाइल।')}
+                      </p>
+                    </div>
+                  ) : (() => {
+                    const spot = spotlights[spotlightIdx % spotlights.length]
+                    const grad = SPOTLIGHT_GRADIENTS[spotlightIdx % SPOTLIGHT_GRADIENTS.length]
                     return (
-                      <div className="bg-white rounded-2xl border border-orange-100 p-3.5 shadow-sm mb-3">
-                        <div className="flex items-center gap-3.5">
-                          <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${spot.color} relative flex items-center justify-center flex-shrink-0 border border-orange-100 overflow-hidden`}>
-                            <span className={`text-2xl font-black ${spot.tc}`}>{spot.initial}</span>
-                            {!isLoggedIn && (
-                              <div className="absolute inset-0 backdrop-blur-[4px] bg-white/30 flex items-center justify-center">
-                                <Shield className="w-4 h-4 text-[#c2410c]" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="font-black text-[#431407] text-sm truncate">{spot.name}</p>
-                              <span className="bg-[#7c2d12] text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0">
-                                {spot.score}% {t('Match', 'मिलान')}
-                              </span>
+                      <>
+                        <div className="bg-white rounded-2xl border border-orange-100 p-3.5 shadow-sm mb-3">
+                          <div className="flex items-center gap-3.5">
+                            <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${grad.color} relative flex items-center justify-center flex-shrink-0 border border-orange-100 overflow-hidden`}>
+                              <span className={`text-2xl font-black ${grad.tc}`}>{spot.initial}</span>
+                              {!isLoggedIn && (
+                                <div className="absolute inset-0 backdrop-blur-[4px] bg-white/30 flex items-center justify-center">
+                                  <Shield className="w-4 h-4 text-[#c2410c]" />
+                                </div>
+                              )}
                             </div>
-                            <p className="text-xs text-stone-500 mt-0.5">{spot.age} {t('yrs', 'वर्ष')} · {spot.city}</p>
-                            <div className="flex flex-wrap gap-1.5 mt-2">
-                              <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
-                                ✓ {t('Gotra Safe', 'गोत्र सुरक्षित')}
-                              </span>
-                              <span className="text-[10px] bg-orange-50 text-[#9a3412] border border-orange-100 px-2 py-0.5 rounded-full font-medium">
-                                {spot.occ}
-                              </span>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-black text-[#431407] text-sm truncate">{spot.displayName}</p>
+                                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0">
+                                  ✓ {t('Live', 'लाइव')}
+                                </span>
+                              </div>
+                              <p className="text-xs text-stone-500 mt-0.5 truncate">
+                                {spot.age ? `${spot.age} ${t('yrs', 'वर्ष')} · ` : ''}{spot.city}
+                              </p>
+                              <div className="flex flex-wrap gap-1.5 mt-2">
+                                {spot.hasGotra && (
+                                  <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
+                                    ✓ {t('Gotra Listed', 'गोत्र उपलब्ध')}
+                                  </span>
+                                )}
+                                <span className="text-[10px] bg-orange-50 text-[#9a3412] border border-orange-100 px-2 py-0.5 rounded-full font-medium truncate max-w-[140px]">
+                                  {spot.occ}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
+
+                        <div className="grid grid-cols-3 gap-2 mb-3">
+                          {spotlights.slice(0, 3).map((p, i) => {
+                            const g = SPOTLIGHT_GRADIENTS[i % SPOTLIGHT_GRADIENTS.length]
+                            return (
+                              <button
+                                key={`${p.displayName}-${i}`}
+                                type="button"
+                                onClick={() => setSpotlightIdx(i)}
+                                className={`rounded-xl p-2 text-left border transition-all
+                                  ${spotlightIdx === i
+                                    ? 'bg-orange-50 border-[#c2410c] shadow-sm'
+                                    : 'bg-white border-orange-100 hover:border-orange-300'}`}
+                              >
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className={`w-6 h-6 rounded-lg bg-gradient-to-br ${g.color} text-[11px] font-black flex items-center justify-center ${g.tc}`}>
+                                    {p.initial}
+                                  </span>
+                                  <span className="text-[9px] font-bold text-emerald-700">✓</span>
+                                </div>
+                                <p className="text-[11px] font-bold text-stone-800 truncate">{p.displayName}</p>
+                                <p className="text-[9px] text-stone-400 truncate">{p.city}</p>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </>
                     )
                   })()}
-
-                  {/* Interactive Profile Switcher Pills */}
-                  <div className="grid grid-cols-3 gap-2 mb-3">
-                    {DEMO_PROFILES.slice(0, 3).map((p, i) => (
-                      <button
-                        key={p.name}
-                        type="button"
-                        onClick={() => setSpotlightIdx(i)}
-                        className={`rounded-xl p-2 text-left border transition-all
-                          ${spotlightIdx === i
-                            ? 'bg-orange-50 border-[#c2410c] shadow-sm'
-                            : 'bg-white border-orange-100 hover:border-orange-300'}`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className={`w-6 h-6 rounded-lg bg-gradient-to-br ${p.color} text-[11px] font-black flex items-center justify-center ${p.tc}`}>
-                            {p.initial}
-                          </span>
-                          <span className="text-[9px] font-bold text-emerald-700">{p.score}%</span>
-                        </div>
-                        <p className="text-[11px] font-bold text-stone-800 truncate">{p.name}</p>
-                        <p className="text-[9px] text-stone-400 truncate">{p.city}</p>
-                      </button>
-                    ))}
-                  </div>
 
                   {/* Feature Quick Highlights */}
                   <div className="grid grid-cols-2 gap-2 mb-3">
@@ -445,36 +433,39 @@ export default function HomePage() {
             </p>
           </div>
 
-          {/* Pills — scrollable on mobile */}
+          {/* Live Community Pills with real approved counts */}
           <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 mb-10">
-            {COMMUNITIES.map((c, i) => (
-              <button key={i} onClick={() => setActiveCom(i)}
-                className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border
-                            text-[13px] font-medium transition-all duration-200
-                            ${activeCom === i
-                              ? 'bg-orange-500 border-orange-400 text-white shadow-lg'
-                              : 'bg-white/8 border-white/15 text-white/80 hover:bg-white/15'}`}>
-                <span className={`w-2 h-2 rounded-full flex-shrink-0
-                  ${c.active ? 'bg-emerald-400' : 'bg-white/25'}
-                  ${activeCom === i && c.active ? 'animate-pulse' : ''}`}/>
-                <span>
-                  <span className="block text-[10px] opacity-60 leading-none mb-0.5">{lang === 'hi' ? c.name : c.hindi}</span>
-                  <span>{lang === 'hi' ? c.hindi : c.name}</span>
-                </span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold
-                  ${activeCom === i ? 'bg-white/25 text-white' : 'bg-white/10 text-white/50'}`}>
-                  {c.count}
-                </span>
-              </button>
-            ))}
+            {BASE_COMMUNITIES.slice(0, 8).map((c, i) => {
+              const liveCnt = communityCounts[c.value] ?? 0
+              return (
+                <button key={c.value} onClick={() => setActiveCom(i)}
+                  className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border
+                              text-[13px] font-medium transition-all duration-200
+                              ${activeCom === i
+                                ? 'bg-orange-500 border-orange-400 text-white shadow-lg'
+                                : 'bg-white/8 border-white/15 text-white/80 hover:bg-white/15'}`}>
+                  <span className={`w-2 h-2 rounded-full flex-shrink-0
+                    ${liveCnt > 0 ? 'bg-emerald-400' : 'bg-white/25'}
+                    ${activeCom === i && liveCnt > 0 ? 'animate-pulse' : ''}`}/>
+                  <span>
+                    <span className="block text-[10px] opacity-60 leading-none mb-0.5">{lang === 'hi' ? c.label : c.hindi}</span>
+                    <span>{lang === 'hi' ? c.hindi : c.label}</span>
+                  </span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold
+                    ${activeCom === i ? 'bg-white/25 text-white' : 'bg-white/10 text-white/70'}`}>
+                    {liveCnt > 0 ? `${liveCnt}+` : t('Open', 'खुला')}
+                  </span>
+                </button>
+              )
+            })}
           </div>
 
           {/* Stats */}
           <div className="grid grid-cols-2 sm:grid-cols-4 bg-white/8 border border-white/10
                           rounded-2xl overflow-hidden">
             {[
-              { v:`${count}+`, l: t('Verified Profiles', 'सत्यापित प्रोफाइल'), h: t('सत्यापित प्रोफाइल', 'Verified Profiles') },
-              { v:'03+',       l: t('States Covered', 'राज्यों में सेवा'), h: t('राज्यों में', 'States Covered') },
+              { v: count !== null ? `${count}+` : 'Live', l: t('Verified Profiles', 'सत्यापित प्रोफाइल'), h: t('सत्यापित प्रोफाइल', 'Verified Profiles') },
+              { v: stateCount !== null ? `${stateCount}+` : 'Live', l: t('States Covered', 'राज्यों में सेवा'), h: t('राज्यों में', 'States Covered') },
               { v:'₹0',        l: t('To Register', 'रजिस्ट्रेशन मुफ्त'), h: t('रजिस्ट्रेशन मुफ्त', 'Free Signup') },
               { v:'24h',       l: t('Profile Review', 'प्रोफाइल जाँच'), h: t('प्रोफाइल जाँच', 'Admin Review') },
             ].map((s,i) => (
@@ -543,36 +534,39 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-            {DEMO_PROFILES.map((p, i) => (
-              <div key={i}
-                className={`bg-gradient-to-b ${p.color} rounded-2xl overflow-hidden
-                            border border-white shadow-sm hover:shadow-md
-                            hover:-translate-y-1 transition-all duration-300`}>
-                <div className="relative h-20 flex items-center justify-center">
-                  <div className={`w-12 h-12 rounded-full bg-white/80 flex items-center
-                                  justify-center text-2xl font-black ${p.tc}`}>{p.initial}</div>
-                  <div className="absolute inset-0 backdrop-blur-[8px] bg-white/30
-                                  flex items-center justify-center">
-                    <div className="bg-white/90 rounded-full p-1.5 shadow-sm">
-                      <Shield className="w-3.5 h-3.5 text-orange-600"/>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {(spotlights.length > 0 ? spotlights : []).map((p, i) => {
+              const g = SPOTLIGHT_GRADIENTS[i % SPOTLIGHT_GRADIENTS.length]
+              return (
+                <div key={`${p.displayName}-${i}`}
+                  className={`bg-gradient-to-b ${g.color} rounded-2xl overflow-hidden
+                              border border-white shadow-sm hover:shadow-md
+                              hover:-translate-y-1 transition-all duration-300`}>
+                  <div className="relative h-20 flex items-center justify-center">
+                    <div className={`w-12 h-12 rounded-full bg-white/80 flex items-center
+                                    justify-center text-2xl font-black ${g.tc}`}>{p.initial}</div>
+                    <div className="absolute inset-0 backdrop-blur-[8px] bg-white/30
+                                    flex items-center justify-center">
+                      <div className="bg-white/90 rounded-full p-1.5 shadow-sm">
+                        <Shield className="w-3.5 h-3.5 text-orange-600"/>
+                      </div>
+                    </div>
+                    <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-emerald-500
+                                    rounded-full flex items-center justify-center">
+                      <Check className="w-2.5 h-2.5 text-white"/>
                     </div>
                   </div>
-                  <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-emerald-500
-                                  rounded-full flex items-center justify-center">
-                    <Check className="w-2.5 h-2.5 text-white"/>
+                  <div className="p-2 bg-white/75">
+                    <div className="text-[11px] font-bold text-stone-800 truncate">{p.displayName}</div>
+                    <div className="text-[9px] text-stone-500 truncate">{p.age ? `${p.age}y · ` : ''}{p.city}</div>
+                    <span className="text-[9px] bg-orange-100 text-orange-700
+                                     px-1.5 py-0.5 rounded-full inline-block mt-1 font-medium truncate max-w-full">
+                      {p.occ}
+                    </span>
                   </div>
                 </div>
-                <div className="p-2 bg-white/70">
-                  <div className="text-[11px] font-bold text-stone-800 truncate">{p.name}</div>
-                  <div className="text-[9px] text-stone-400">{p.age}y · {p.city}</div>
-                  <span className="text-[9px] bg-orange-100 text-orange-700
-                                   px-1.5 py-0.5 rounded-full inline-block mt-1 font-medium">
-                    {p.occ}
-                  </span>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
 
           <div className="text-center mt-8">
@@ -817,164 +811,6 @@ export default function HomePage() {
       </section>
 
       <Footer />
-
-      {/* ── CHATBOT & BIODATA PARSER ASSISTANT ── */}
-      <div className="fixed bottom-20 md:bottom-5 right-4 sm:right-6 z-40">
-        {chatOpen && (
-          <div className="absolute bottom-16 right-0 w-[305px] sm:w-[340px] bg-white rounded-3xl
-                          shadow-2xl border border-orange-100 overflow-hidden">
-            <div className="bg-[#7c2d12] px-4 py-3 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center text-base">🤖</div>
-              <div className="flex-1">
-                <div className="text-white text-sm font-semibold">Wedly Assistant</div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"/>
-                  <span className="text-orange-200/70 text-[10px]">
-                    {t('Always online · Instant biodata fill', 'हमेशा उपलब्ध · बायोडाटा ऑटो-फिल')}
-                  </span>
-                </div>
-              </div>
-              <button onClick={() => setChatOpen(false)}
-                className="text-white/50 hover:text-white text-lg">✕</button>
-            </div>
-
-            {/* Mode Switcher */}
-            <div className="grid grid-cols-2 border-b border-orange-100 bg-orange-50/60 p-1 gap-1">
-              <button
-                type="button"
-                onClick={() => setAssistantMode('chat')}
-                className={`py-1.5 rounded-xl text-[11px] font-bold transition-colors
-                  ${assistantMode === 'chat' ? 'bg-white text-[#7c2d12] shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
-              >
-                💬 {t('Ask Help', 'सवाल पूछें')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAssistantMode('biodata')}
-                className={`py-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1
-                  ${assistantMode === 'biodata' ? 'bg-[#c2410c] text-white shadow-sm' : 'text-orange-700 hover:bg-orange-100/60'}`}
-              >
-                <FileText className="w-3 h-3" /> {t('Paste Biodata', 'बायोडाटा पेस्ट')}
-              </button>
-            </div>
-
-            {assistantMode === 'chat' ? (
-              <>
-                <div className="h-48 overflow-y-auto p-3.5 space-y-2.5 bg-[#fffaf6]">
-                  {chatHistory.map((m, i) => (
-                    <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[88%] px-3 py-2 rounded-2xl text-xs leading-relaxed
-                        ${m.from === 'bot'
-                          ? 'bg-white border border-orange-100 text-stone-700 rounded-tl-sm'
-                          : 'bg-orange-600 text-white rounded-tr-sm'}`}>
-                        {m.text}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="px-3 py-2 flex flex-wrap gap-1.5 border-t border-orange-100 bg-white">
-                  {['Register कैसे?','Plans?','Free है?','Samaj?'].map(q => (
-                    <button key={q}
-                      type="button"
-                      onClick={() => sendChat(q)}
-                      className="text-[10px] bg-orange-50 border border-orange-200 text-orange-700
-                                 px-2 py-1 rounded-full hover:bg-orange-100 transition-colors font-medium">
-                      {q}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setAssistantMode('biodata')}
-                    className="text-[10px] bg-[#7c2d12] text-white px-2.5 py-1 rounded-full hover:bg-[#9a3412] transition-colors font-semibold"
-                  >
-                    📋 {t('Auto-fill from WhatsApp', 'WhatsApp बायोडाटा')}
-                  </button>
-                </div>
-
-                <div className="px-3 pb-3 flex gap-2 bg-white">
-                  <input value={chatMsg} onChange={e => setChatMsg(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && sendChat()}
-                    placeholder={t('Ask a question…', 'अपना सवाल लिखें…')}
-                    className="flex-1 bg-stone-100 border border-stone-200 rounded-xl
-                               px-3 py-2 text-xs text-stone-700 outline-none
-                               focus:border-orange-300 focus:bg-white transition-all"/>
-                  <button onClick={() => sendChat()}
-                    className="w-8 h-8 bg-orange-600 rounded-xl flex items-center justify-center
-                               hover:bg-orange-700 transition-colors flex-shrink-0">
-                    <ArrowRight className="w-3.5 h-3.5 text-white"/>
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="p-3.5 space-y-2.5 bg-[#fffaf6]">
-                <p className="text-[11px] text-stone-600 leading-relaxed">
-                  {t(
-                    'Paste any WhatsApp biodata message below — we will extract the details automatically so you don’t have to type everything.',
-                    'नीचे किसी भी WhatsApp बायोडाटा मैसेज को पेस्ट करें — नाम, जन्मतिथि, शिक्षा, व्यवसाय और शहर अपने आप भर जाएंगे।'
-                  )}
-                </p>
-                <textarea
-                  value={biodataText}
-                  onChange={e => setBiodataText(e.target.value)}
-                  rows={4}
-                  placeholder={t(
-                    'Name: Rahul Lodhi\nDOB: 12/05/1998\nHeight: 5\'8"\nEducation: B.Tech\nJob: Software Engineer\nCity: Jabalpur',
-                    'नाम: राहुल लोधी\nजन्म तिथि: 12/05/1998\nऊंचाई: 5\'8"\nशिक्षा: B.Tech\nजॉब: इंजीनियर\nशहर: जबलपुर'
-                  )}
-                  className="w-full bg-white border border-orange-200 rounded-xl p-2.5 text-xs text-stone-800 outline-none focus:border-orange-400 resize-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleParseBiodata}
-                  disabled={!biodataText.trim()}
-                  className="w-full bg-[#c2410c] hover:bg-[#9a3412] disabled:opacity-50 text-white text-xs font-bold py-2 rounded-xl transition-colors"
-                >
-                  ✨ {t('Read & Auto-Fill Details', 'विवरण पढ़ें और तैयार करें')}
-                </button>
-
-                {parsedBiodata && (
-                  <div className="bg-white border border-emerald-200 rounded-2xl p-3 space-y-2">
-                    <div className="flex items-center gap-1.5 text-emerald-700 text-xs font-bold">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {Object.keys(parsedBiodata).length > 0
-                        ? t('Details Ready to Prefill!', 'विवरण तैयार हैं!')
-                        : t('Could not detect standard lines — you can still register in 2 mins', 'कुछ लाइनें स्पष्ट नहीं मिलीं — सीधे आगे बढ़ें')}
-                    </div>
-                    {Object.keys(parsedBiodata).length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {Object.entries(parsedBiodata).map(([k, v]) => (
-                          <span key={k} className="text-[10px] bg-orange-50 border border-orange-100 text-stone-700 px-2 py-0.5 rounded-full">
-                            <b>{k.replace(/_/g, ' ')}:</b> {v}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <Link
-                      href="/onboard"
-                      className="flex items-center justify-center gap-1.5 w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 rounded-xl transition-colors"
-                    >
-                      {t('Start Registration with These →', 'इन विवरणों के साथ रजिस्टर करें →')}
-                    </Link>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        <button onClick={() => setChatOpen(p => !p)}
-          className="w-14 h-14 bg-[#c2410c] hover:bg-[#9a3412] text-white rounded-full
-                     shadow-xl shadow-orange-300/30 flex items-center justify-center
-                     transition-all duration-200 hover:scale-110 active:scale-95 relative">
-          <MessageCircle className="w-6 h-6"/>
-          {!chatOpen && (
-            <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full
-                             flex items-center justify-center text-[8px] font-bold text-white
-                             border border-white">!</span>
-          )}
-        </button>
-      </div>
     </div>
   )
 }
