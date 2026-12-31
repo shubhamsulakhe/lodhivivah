@@ -7,6 +7,7 @@ import PwaManager from '@/components/PwaManager'
 import MobileBottomNav from '@/components/MobileBottomNav'
 import { PresenceProvider } from '@/components/PresenceProvider'
 import WedlyAiWidget from '@/components/WedlyAiWidget'
+import { SITE_URL } from '@/lib/seo'
 
 export const viewport: Viewport = {
   themeColor: '#ea580c',
@@ -16,8 +17,26 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  title: { default: 'Wedly — Find Your Forever', template: '%s | Wedly' },
-  description: 'India’s trusted community matrimony app. Verified profiles, live chat, voice calls & samaj events.',
+  metadataBase: new URL(SITE_URL),
+  alternates: {
+    canonical: '/',
+  },
+  title: { default: 'Wedly — Verified Samaj Matrimony, Gotra Check & Parichay Sammelan', template: '%s | Wedly' },
+  description:
+    'India’s trusted community matrimony app for Lodhi Kshatriya, Kurmi, Pawar, Kirar, Yadav & Samaj families. Human-verified profiles, Gotra safety, free WhatsApp biodata card maker & Parichay Sammelans.',
+  keywords: [
+    'Wedly',
+    'Lodhi Matrimony',
+    'Lodhi Vivah',
+    'Lodhi Samaj Parichay Sammelan',
+    'Kurmi Samaj Matrimony',
+    'Pawar Samaj Matrimony',
+    'Kirar Samaj Vivah',
+    'Yadav Samaj Matrimony',
+    'WhatsApp Biodata Card Maker',
+    'Gotra Matching Matrimony',
+    'Free Hindi Matrimony App',
+  ],
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -33,16 +52,55 @@ export const metadata: Metadata = {
     title: 'Wedly',
   },
   openGraph: {
-    title:       'Wedly — Find Your Forever',
-    description: 'Find your perfect match on Wedly',
-    url:         'https://www.wedly.co.in',
-    siteName:    'Wedly',
+    title: 'Wedly — Verified Samaj Matrimony & Biodata App',
+    description:
+      'Human-verified community profiles, Gotra matching, free 10-second WhatsApp biodata card maker & live Samaj Sammelans.',
+    url: SITE_URL,
+    siteName: 'Wedly',
+    type: 'website',
+    locale: 'en_IN',
     images: [{
-      url:    'https://www.wedly.co.in/android-chrome-512x512.png',
-      width:  512,
+      url: `${SITE_URL}/android-chrome-512x512.png`,
+      width: 512,
       height: 512,
+      alt: 'Wedly Community Matrimony',
     }],
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Wedly — Verified Samaj Matrimony & Biodata App',
+    description:
+      'Create a shareable PNG biodata card in 10s, check Gotra compatibility & register for Samaj Parichay Sammelans free.',
+    images: [`${SITE_URL}/android-chrome-512x512.png`],
+  },
+}
+
+const ORG_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'Wedly',
+      url: SITE_URL,
+      logo: `${SITE_URL}/android-chrome-512x512.png`,
+      email: 'support@wedly.co.in',
+      areaServed: 'IN',
+      description:
+        'Indian community matrimony platform with verified Samaj profiles, Gotra checks, AI voice matchmaker, free biodata card generator & Parichay Sammelan registration.',
+    },
+    {
+      '@type': 'WebApplication',
+      name: 'Wedly — Community Matrimony',
+      url: SITE_URL,
+      applicationCategory: 'SocialNetworkingApplication',
+      operatingSystem: 'All',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'INR',
+      },
+    },
+  ],
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -51,6 +109,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_JSON_LD) }}
+        />
       </head>
       <body>
         <LanguageProvider>

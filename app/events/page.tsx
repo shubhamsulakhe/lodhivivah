@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
 import Logo from '@/components/Logo'
 import { COMMUNITIES, getCommunityLogo } from '@/lib/communities'
+import { WEDLY_WHATSAPP_NUMBER } from '@/lib/pricing'
 import { useLang } from '@/components/LanguageProvider'
 import {
   Calendar, Video, Youtube, Users, Send,
@@ -116,23 +117,60 @@ function EventHeader({
 }
 
 function EventPartnerFooter({ organizer }: { organizer?: string }) {
+  const organizerWa = `https://wa.me/${WEDLY_WHATSAPP_NUMBER}?text=${encodeURIComponent(
+    'Namaste Wedly Team! We want to host our Samaj Parichay Sammelan registration form & digital Patrika free on Wedly.'
+  )}`
   return (
-    <footer className="relative z-10 bg-[#1a0800] text-white pt-10 pb-24 md:pb-10 px-4">
-      <div className="max-w-2xl mx-auto text-center">
-        <p className="text-orange-300/40 text-[10px] font-semibold tracking-[3px] uppercase mb-3">
-          Partnered With
-        </p>
-        <Logo variant="light" size="md" showTagline className="justify-center mb-4" />
-        {organizer && (
-          <p className="text-white/40 text-xs mb-1">
-            आयोजक: <strong className="text-orange-300/70">{organizer}</strong>
+    <>
+      <section className="relative z-10 px-4 pb-10">
+        <div className="max-w-2xl mx-auto bg-gradient-to-r from-[#fff3e6] via-white to-[#fef3c7] border border-orange-200 rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#c2410c] mb-1">
+              For Samaj Organizers &amp; Sansthas · 100% Free
+            </p>
+            <h3 className="font-black text-base text-[#431407]" style={{ fontFamily: 'Georgia,serif' }}>
+              अगले परिचय सम्मेलन का ऑनलाइन पंजीयन व PDF पत्रिका मुफ्त पाएं
+            </h3>
+            <p className="text-xs text-stone-600 mt-1">
+              Zero Excel tension — custom form link, printable Patrika &amp; Excel sheet free for every Samaj committee.
+            </p>
+          </div>
+          <a
+            href={organizerWa}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-bold px-4 py-3 rounded-xl shadow-sm flex-shrink-0"
+          >
+            Host Your Event Free →
+          </a>
+        </div>
+      </section>
+      <footer className="relative z-10 bg-[#1a0800] text-white pt-10 pb-24 md:pb-10 px-4">
+        <div className="max-w-2xl mx-auto text-center">
+          <p className="text-orange-300/40 text-[10px] font-semibold tracking-[3px] uppercase mb-3">
+            Partnered With
           </p>
-        )}
-        <p className="text-white/20 text-[10px]">
-          © 2026 Wedly · Community Events Platform · wedly.co.in
-        </p>
-      </div>
-    </footer>
+          <Logo variant="light" size="md" showTagline className="justify-center mb-4" />
+          {organizer && (
+            <p className="text-white/40 text-xs mb-1">
+              आयोजक: <strong className="text-orange-300/70">{organizer}</strong>
+            </p>
+          )}
+          <div className="flex items-center justify-center gap-4 text-[11px] text-orange-200/70 mt-2 mb-2">
+            <Link href="/biodata-maker" className="hover:text-white underline">
+              Free WhatsApp Biodata Card
+            </Link>
+            <span>·</span>
+            <Link href="/samaj" className="hover:text-white underline">
+              Samaj Matrimony Directory
+            </Link>
+          </div>
+          <p className="text-white/20 text-[10px]">
+            © 2026 Wedly · Community Events Platform · wedly.co.in
+          </p>
+        </div>
+      </footer>
+    </>
   )
 }
 

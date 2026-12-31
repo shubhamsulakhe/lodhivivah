@@ -33,13 +33,13 @@ export default function Footer() {
             </h4>
             <div className="flex flex-col gap-2.5">
               {[
-                { href:'/profiles',  label:'Browse Profiles',  hindi:'प्रोफ़ाइल देखें' },
+                { href:'/profiles',      label:'Browse Profiles',     hindi:'प्रोफ़ाइल देखें' },
+                { href:'/biodata-maker', label:'Free Biodata Maker',  hindi:'मुफ्त बायोडाटा कार्ड' },
+                { href:'/samaj',         label:'Samaj Directory',     hindi:'समाज डायरेक्टरी' },
                 { href:'/login?next=/onboard', label:'Register Free', hindi:'मुफ्त रजिस्टर' },
-                { href:'/login',     label:'Login',            hindi:'लॉगिन'           },
-                { href:'/assistant', label:'AI Match ✨',       hindi:'AI मैच खोज ✨'    },
-                { href:'/premium',   label:'Premium Plans',    hindi:'प्रीमियम प्लान' },
-                { href:'/events',    label:'Samaj Events',     hindi:'परिचय सम्मेलन'  },
-                { href:'/dashboard', label:'Dashboard',        hindi:'डैशबोर्ड'        },
+                { href:'/assistant',     label:'AI Match ✨',          hindi:'AI मैच खोज ✨' },
+                { href:'/premium',       label:'Premium Plans',       hindi:'प्रीमियम प्लान' },
+                { href:'/events',        label:'Samaj Events',        hindi:'परिचय सम्मेलन' },
               ].map(l => (
                 <Link key={l.href} href={l.href}
                   className="text-stone-600 hover:text-[#c2410c] text-sm font-medium transition-colors flex items-center gap-2 group">
@@ -63,20 +63,20 @@ export default function Footer() {
             </h4>
             <div className="flex flex-col gap-2.5">
               {[
-                { name:'Lodhi Kshatriya', hindi:'लोधी क्षत्रिय' },
-                { name:'Pawar Samaj',     hindi:'पवार समाज'     },
-                { name:'Kirar Samaj',     hindi:'किरार समाज'    },
-                { name:'Kurmi Samaj',     hindi:'कुर्मी समाज'   },
-                { name:'Yadav Samaj',     hindi:'यादव समाज'     },
-                { name:'Rajput & More',   hindi:'राजपूत व अन्य' },
+                { href:'/samaj/lodhi-kshatriya', name:'Lodhi Kshatriya', hindi:'लोधी क्षत्रिय' },
+                { href:'/samaj/pawar',           name:'Pawar Samaj',     hindi:'पवार समाज'     },
+                { href:'/samaj/kirar',           name:'Kirar Samaj',     hindi:'किरार समाज'    },
+                { href:'/samaj/kurmi',           name:'Kurmi Samaj',     hindi:'कुर्मी समाज'   },
+                { href:'/samaj/yadav',           name:'Yadav Samaj',     hindi:'यादव समाज'     },
+                { href:'/samaj',                 name:'All Samaj Hubs →', hindi:'सभी समाज देखें →' },
               ].map(c => (
-                <div key={c.name} className="flex items-center gap-2">
+                <Link key={c.href} href={c.href} className="flex items-center gap-2 group">
                   <span className="w-2 h-2 rounded-full flex-shrink-0 bg-emerald-500"/>
-                  <span className="text-sm font-medium text-stone-700">{t(c.name, c.hindi)}</span>
+                  <span className="text-sm font-medium text-stone-700 group-hover:text-[#c2410c] transition-colors">{t(c.name, c.hindi)}</span>
                   <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
                     {t('Live', 'सक्रिय')}
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
           </div>

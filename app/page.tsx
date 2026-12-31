@@ -192,7 +192,7 @@ export default function HomePage() {
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center
-                              justify-center lg:justify-start gap-3 mb-7">
+                              justify-center lg:justify-start gap-3 mb-3">
                 <Link href={isLoggedIn ? '/dashboard' : '/login?next=/onboard'}
                   className="flex items-center justify-center gap-2 bg-gradient-to-r from-[#9a3412] to-[#c2410c]
                              hover:from-[#7c2d12] hover:to-[#9a3412] text-white font-bold text-base
@@ -204,17 +204,16 @@ export default function HomePage() {
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 {!isLoggedIn ? (
-                  <button
-                    type="button"
-                    onClick={() => window.dispatchEvent(new CustomEvent('wedly:open-ai', { detail: { mode: 'biodata' } }))}
+                  <Link
+                    href="/biodata-maker"
                     className="flex items-center justify-center gap-2 bg-white
                                border-2 border-orange-200 text-[#9a3412] font-bold
                                text-sm px-6 py-4 rounded-2xl transition-all
                                hover:bg-orange-50 hover:border-orange-300"
                   >
                     <FileText className="w-4 h-4" />
-                    {t('Paste WhatsApp Biodata', 'WhatsApp बायोडाटा पेस्ट करें')}
-                  </button>
+                    {t('Free Biodata Card (10s)', '10 सेकंड में मुफ्त बायोडाटा कार्ड')}
+                  </Link>
                 ) : (
                   <Link href="/assistant"
                     className="flex items-center justify-center gap-2 bg-white
@@ -225,6 +224,17 @@ export default function HomePage() {
                     {t('Ask AI Matchmaker', 'AI से रिश्ते पूछें')}
                   </Link>
                 )}
+              </div>
+
+              <div className="mb-6 text-center lg:text-left">
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('wedly:open-ai', { detail: { mode: 'biodata' } }))}
+                  className="text-xs font-bold text-[#c2410c] hover:underline inline-flex items-center gap-1"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {t('Or paste WhatsApp biodata into AI assistant →', 'या AI सहायक में WhatsApp बायोडाटा पेस्ट करें →')}
+                </button>
               </div>
 
               <div className="flex items-center justify-center lg:justify-start gap-5 sm:gap-8">
@@ -474,6 +484,14 @@ export default function HomePage() {
                 <div className="text-stone-500 text-[11px] font-semibold mt-1">{s.l}</div>
               </div>
             ))}
+          </div>
+          <div className="text-center mt-5">
+            <Link
+              href="/samaj"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9a3412] hover:text-[#c2410c] bg-white/80 hover:bg-white border border-orange-200 px-4 py-2 rounded-full transition-colors"
+            >
+              {t('Explore Dedicated Samaj Matrimony Pages →', 'सभी समाज की अलग डायरेक्टरी देखें →')}
+            </Link>
           </div>
         </div>
       </section>

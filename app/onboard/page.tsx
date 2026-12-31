@@ -112,7 +112,7 @@ export default function OnboardPage() {
 
       // Apply parsed WhatsApp biodata prefill if present
       try {
-        const rawPrefill = sessionStorage.getItem('wedly_prefill')
+        const rawPrefill = sessionStorage.getItem('wedly_prefill') || localStorage.getItem('wedly_prefill')
         if (rawPrefill) {
           const parsed = JSON.parse(rawPrefill)
           const matchOption = (list: any[] | undefined, val?: string) => {
@@ -147,11 +147,14 @@ export default function OnboardPage() {
 
           setForm(p => ({
             ...p,
+            community: matchOption(COMMUNITIES, parsed.community) || p.community,
             name: parsed.name && !p.name ? parsed.name : p.name,
             gender: parsed.gender || p.gender,
             date_of_birth: parsed.date_of_birth || p.date_of_birth,
             phone: parsed.phone || p.phone,
             city: parsed.city || p.city,
+            state: matchOption(STATES, parsed.state) || parsed.state || p.state,
+            annual_income: parsed.annual_income || p.annual_income,
             education: matchOption(EDUCATION, parsed.education) || p.education,
             occupation: matchOption(OCCUPATION, parsed.occupation) || p.occupation,
             gotra: matchOption(GOTRA, parsed.gotra) || p.gotra,
@@ -159,6 +162,7 @@ export default function OnboardPage() {
           }))
           setPrefillBanner(true)
           sessionStorage.removeItem('wedly_prefill')
+          localStorage.removeItem('wedly_prefill')
         }
       } catch {}
     }
