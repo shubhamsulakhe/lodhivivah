@@ -73,6 +73,9 @@ export const metadata: Metadata = {
       'Create a shareable PNG biodata card in 10s, check Gotra compatibility & register for Samaj Parichay Sammelans free.',
     images: [`${SITE_URL}/android-chrome-512x512.png`],
   },
+  verification: {
+    google: 'dcqNJV8Sm3u-n7uTugkcWNq6e9RjH1drM7Tctxcqm84',
+  },
 }
 
 const ORG_JSON_LD = {
