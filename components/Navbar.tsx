@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase/client'
 import Logo from './Logo'
 import NotificationBell from './NotificationBell'
 import { useLang } from './LanguageProvider'
-import { Menu, X, Crown, LogOut, Settings, MessageCircle, Heart, Languages } from 'lucide-react'
+import { Menu, X, Crown, LogOut, Settings, MessageCircle, Heart, Languages, Sparkles } from 'lucide-react'
 
 export default function Navbar() {
   const router   = useRouter()
@@ -64,8 +64,8 @@ export default function Navbar() {
           : 'bg-[#fffaf6]/90 backdrop-blur-md border-b border-orange-100/50'}`}>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
 
-          {/* Logo */}
-          <Logo size="md"/>
+          {/* Logo (points to app dashboard when signed in) */}
+          <Logo size="md" href={user ? '/dashboard' : '/'} />
 
           {/* Desktop nav */}
           <div className="hidden md:flex items-center gap-1">
@@ -82,6 +82,17 @@ export default function Navbar() {
 
           {/* Right side */}
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {pathname !== '/assistant' && (
+              <Link
+                href="/assistant"
+                className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl
+                           bg-gradient-to-r from-[#fff3e6] to-[#ffe4e6] border border-orange-200/90
+                           text-[#c2410c] text-xs font-extrabold shadow-sm active:scale-95 transition-transform"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>AI</span>
+              </Link>
+            )}
             {/* Bilingual language switch */}
             <button
               onClick={toggleLang}
@@ -171,10 +182,11 @@ export default function Navbar() {
                   {t('Login', 'लॉगिन')}
                 </Link>
                 <Link href="/login?next=/onboard"
-                  className="bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs sm:text-sm font-semibold
-                             px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl transition-all hover:-translate-y-0.5
-                             shadow-sm shadow-orange-200">
-                  {t('Register Free', 'मुफ्त जुड़ें')}
+                  className="bg-gradient-to-r from-[#c2410c] to-rose-600 hover:from-[#9a3412] hover:to-rose-700 text-white text-xs sm:text-sm font-semibold
+                             px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl transition-all hover:-translate-y-0.5
+                             shadow-sm shadow-orange-200 whitespace-nowrap flex-shrink-0">
+                  <span className="sm:hidden">{t('Join Free', 'जुड़ें')}</span>
+                  <span className="hidden sm:inline">{t('Register Free', 'मुफ्त जुड़ें')}</span>
                 </Link>
               </>
             )}

@@ -19,11 +19,11 @@ import { PLAN_PRICING } from '@/lib/pricing'
 
 export const dynamic = 'force-dynamic'
 
-type AssistantIntent = 'stats' | 'event' | 'plan' | 'profile_help' | 'search'
+type AssistantIntent = 'chat' | 'stats' | 'event' | 'plan' | 'profile_help' | 'search'
 
-function classifyIntent(message: string): AssistantIntent {
+function classifyIntent(message: string, hasPreviousCriteria: boolean): AssistantIntent {
   const m = message.trim()
-  const explicitlyLookingForPartner = /(bride|groom|dulhan|dulha|लड़की|लडकी|लड़का|लडका|वधू|वर|युवती|युवक|gotra\s*safe|गोत्र|teacher|engineer|doctor|govt|bhopal|indore|jabalpur|nagpur|rewa|pune|under\s*\d|below\s*\d|\d+\s*से\s*कम)/i.test(
+  const explicitlyLookingForPartner = /(matches?|partner|bride|groom|dulhan|dulha|लड़की|लडकी|लड़का|लडका|वधू|वर|युवती|युवक|रिश्ते|रिश्ता|जीवनसाथी|gotra|गोत्र|teacher|engineer|doctor|govt|bank|software|business|mba|mbbs|bhopal|indore|jabalpur|nagpur|rewa|sagar|pune|delhi|lucknow|under\s*\d|below\s*\d|above\s*\d|up\s*to\s*\d|\d+\s*(?:to|-|–|से)\s*\d+|\d+\s*(?:से\s*कम|से\s*ज्यादा|yrs|years|वर्ष|साल)|all\s*cit|everywhere|sammelan\s*verified|remove\s*job)/i.test(
     m
   )
 
@@ -36,10 +36,13 @@ function classifyIntent(message: string): AssistantIntent {
   if (!explicitlyLookingForPartner && /(sammelan|सम्मेलन|कार्यक्रम|google\s*meet|youtube\s*live|पंजीयन|next\s*event|\bevent\b)/i.test(m)) {
     return 'event'
   }
-  if (!explicitlyLookingForPartner && /(my\s*profile|completeness|how\s*does|how\s*to|biodata|कैसे|प्रोफ़ाइल\s*कैसे|मदद|\bhelp\b)/i.test(m)) {
+  if (!explicitlyLookingForPartner && /(my\s*profile|completeness|how\s*does|how\s*to|biodata|कैसे|प्रोफ़ाइल\s*कैसे)/i.test(m)) {
     return 'profile_help'
   }
-  return 'search'
+  if (explicitlyLookingForPartner || (hasPreviousCriteria && /^(only|in\s+|up\s*to|under|without|remove|expand|try)\b/i.test(m))) {
+    return 'search'
+  }
+  return 'chat'
 }
 
 async function resolveCallerProfile(req: NextRequest, userId: string) {
@@ -150,7 +153,7 @@ export async function POST(req: NextRequest) {
 
     const liveTotal = totalApproved || 0
     const nextEvent = activeEvents?.[0] || null
-    const intent = classifyIntent(message)
+    const intent = classifyIntent(message, Boolean(body?.previousCriteria))
     const activeCommunityCount = COMMUNITIES.filter(c => c.active).length
     const hasLlmKey = Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY)
 
@@ -175,7 +178,10 @@ export async function POST(req: NextRequest) {
       let suggestions: string[] = []
 
       const llmJson = await callFreeLlm({
-        systemPrompt: `You are Wedly AI Sahayak for Wedly.co.in (Indian matrimony). Answer strictly in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 35 words (short, warm, zero fluff). Facts: ${facts}. Return JSON ONLY: {"reply":string,"suggestions":string[3]} where each suggestion is a crisp follow-up under 6 words.`,
+        systemPrompt:
+          intent === 'chat'
+            ? `You are Wedly AI Sahayak, a warm, friendly Indian matrimony concierge on Wedly.co.in. Respond naturally to the user's message/greeting in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 25 words. Do NOT dump statistics or match lists unless asked. Invite them to share match preferences or ask about Wedly. Return JSON ONLY: {"reply":string,"suggestions":string[3]} (crisp chips under 6 words).`
+            : `You are Wedly AI Sahayak for Wedly.co.in (Indian matrimony). Answer strictly in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 35 words (short, warm, zero fluff). Facts: ${facts}. Return JSON ONLY: {"reply":string,"suggestions":string[3]} where each suggestion is a crisp follow-up under 6 words.`,
         userPrompt: message,
         history,
         jsonMode: true,
@@ -191,7 +197,14 @@ export async function POST(req: NextRequest) {
       }
 
       if (!reply) {
-        if (intent === 'stats') {
+        if (intent === 'chat') {
+          reply = lang === 'hi'
+            ? 'नमस्ते 🙏 बताइए, मैं आपकी कैसे मदद करूं? आप शहर, उम्र या नौकरी लिखकर रिश्ते पूछ सकते हैं या सम्मेलन की जानकारी ले सकते हैं।'
+            : 'Namaste 🙏 How can I help you today? Ask about verified profiles, upcoming Samaj Sammelans, or plans anytime!'
+          suggestions = lang === 'hi'
+            ? ['अभी कितनी प्रोफ़ाइल लाइव हैं?', 'अगला परिचय सम्मेलन कब है?', 'Free vs Silver प्लान देखें']
+            : ['How many verified profiles are live?', 'When is the next Sammelan?', 'Free vs Silver plan details']
+        } else if (intent === 'stats') {
           reply = lang === 'hi'
             ? `Wedly पर अभी ${liveTotal}+ सत्यापित प्रोफ़ाइल लाइव हैं (मुख्यतः लोधी समाज व ${COMMUNITIES.length} समुदाय समर्थन)।`
             : `${liveTotal}+ verified profiles are currently live across Wedly, with ${COMMUNITIES.length} communities supported.`
@@ -262,7 +275,10 @@ export async function POST(req: NextRequest) {
       let suggestions: string[] = []
 
       const llmJson = await callFreeLlm({
-        systemPrompt: `You are Wedly AI Sahayak helping ${myProfile.name}. Answer their exact question (${intent}) in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 35 words using facts: ${accountFacts}. Return JSON ONLY: {"reply":string,"suggestions":string[3]} (max 6 words each).`,
+        systemPrompt:
+          intent === 'chat'
+            ? `You are Wedly AI Sahayak talking directly to ${myProfile.name} (${getCommunityLabel(myProfile.community)}). Respond naturally & warmly to their greeting/message in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 25 words. Do NOT dump 6 matches or profile counts unless they ask. Invite them to ask for specific city/age/profession matches. Return JSON ONLY: {"reply":string,"suggestions":string[3]} (under 6 words each).`
+            : `You are Wedly AI Sahayak helping ${myProfile.name}. Answer their exact question (${intent}) in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'} in MAX 35 words using facts: ${accountFacts}. Return JSON ONLY: {"reply":string,"suggestions":string[3]} (max 6 words each).`,
         userPrompt: message,
         history,
         jsonMode: true,
@@ -278,7 +294,14 @@ export async function POST(req: NextRequest) {
       }
 
       if (!reply) {
-        if (intent === 'stats') {
+        if (intent === 'chat') {
+          reply = lang === 'hi'
+            ? `नमस्ते ${myProfile.name} जी 🙏 बताइए किस शहर, उम्र या कार्यक्षेत्र का रिश्ता देखना चाहते हैं?`
+            : `Namaste ${myProfile.name} 🙏 How can I help today? Tell me the age, city, or profession you'd like to filter for.`
+          suggestions = lang === 'hi'
+            ? ['28 वर्ष से कम रिश्ते दिखाएं', 'मेरे शहर में गोत्र-सुरक्षित रिश्ते', 'अगला सम्मेलन कब है?']
+            : ['Matches under 28 years', 'Gotra-safe matches in Bhopal', 'Govt job or Teacher matches']
+        } else if (intent === 'stats') {
           reply = lang === 'hi'
             ? `अभी Wedly पर ${liveTotal}+ सत्यापित प्रोफ़ाइल लाइव हैं (${COMMUNITIES.length} समुदाय समर्थन)। आपकी प्रोफ़ाइल ${myProfile.completeness || 0}% पूर्ण है।`
             : `${liveTotal}+ verified profiles are live across Wedly right now (${COMMUNITIES.length} communities). Your profile is ${myProfile.completeness || 0}% complete.`

@@ -6,9 +6,10 @@ interface LogoProps {
   size?: 'sm' | 'md' | 'lg'
   className?: string
   showTagline?: boolean
+  href?: string
 }
 
-export default function Logo({ variant = 'dark', size = 'md', className = '', showTagline = false }: LogoProps) {
+export default function Logo({ variant = 'dark', size = 'md', className = '', showTagline = false, href = '/' }: LogoProps) {
   const gradId = useId()
   const sizes = { sm: { icon: 28, text: 16, tag: 9 }, md: { icon: 36, text: 20, tag: 10 }, lg: { icon: 46, text: 26, tag: 12 } }
   const s = sizes[size]
@@ -16,7 +17,7 @@ export default function Logo({ variant = 'dark', size = 'md', className = '', sh
   const subColor  = variant === 'light' ? 'text-orange-200' : 'text-orange-600'
 
   return (
-    <Link href="/" className={`flex items-center gap-2.5 ${className}`}>
+    <Link href={href} className={`flex items-center gap-2.5 ${className}`}>
       <svg width={s.icon} height={s.icon} viewBox="0 0 140 140" fill="none" xmlns="http://www.w3.org/2000/svg" className="flex-shrink-0">
         <defs>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">

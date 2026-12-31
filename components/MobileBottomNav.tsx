@@ -137,16 +137,18 @@ export default function MobileBottomNav() {
               {active && (
                 <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#c2410c]" />
               )}
-              <div className="relative">
-                <Icon className={`w-5 h-5 transition-transform ${active ? 'scale-110' : ''}`} />
+              <div className={`relative px-3 py-1 rounded-full transition-all duration-200 ${
+                active ? 'bg-gradient-to-r from-orange-100 to-rose-100 shadow-sm' : ''
+              }`}>
+                <Icon className={`w-5 h-5 transition-transform ${active ? 'scale-105 text-[#c2410c]' : ''}`} />
                 {tab.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 bg-[#c2410c]
-                                   text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  <span className="absolute -top-0.5 right-0.5 min-w-[16px] h-4 px-1 bg-gradient-to-r from-[#c2410c] to-rose-600
+                                   text-white text-[9px] font-bold rounded-full flex items-center justify-center shadow-sm">
                     {tab.badge > 9 ? '9+' : tab.badge}
                   </span>
                 )}
               </div>
-              <span className={`text-[10px] leading-none mt-0.5 ${active ? 'font-bold' : 'font-medium'}`}>
+              <span className={`text-[10px] leading-none mt-0.5 ${active ? 'font-extrabold text-[#c2410c]' : 'font-medium'}`}>
                 {tab.label}
               </span>
             </Link>

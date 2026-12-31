@@ -63,8 +63,8 @@ const PLANS = [
     id: 'silver' as const,
     name: 'Silver',
     hindi: 'सिल्वर',
-    color: 'bg-white',
-    border: 'border-[#c2410c]',
+    color: 'bg-gradient-to-b from-white via-[#fff9f5] to-[#fff1e6]',
+    border: 'border-[#ea580c]',
     highlight: true,
     badge: 'Most Popular',
     badgeHi: 'सबसे लोकप्रिय',
@@ -86,9 +86,10 @@ const PLANS = [
     id: 'gold' as const,
     name: 'Gold',
     hindi: 'गोल्ड',
-    color: 'bg-gradient-to-b from-[#431407] to-[#7c2d12]',
-    border: 'border-[#431407]',
-    dark: true,
+    color: 'bg-gradient-to-br from-[#fffbeb] via-[#fff4d6] to-[#ffedd5]',
+    border: 'border-amber-400',
+    dark: false,
+    goldGlow: true,
     badge: 'Best Value',
     badgeHi: 'सर्वश्रेष्ठ विकल्प',
     cta: 'Upgrade to Gold',
@@ -367,7 +368,9 @@ function PremiumContent() {
               >
                 {plan.badge && (
                   <div className={`text-center py-2 text-[11px] font-bold tracking-wide
-                    ${plan.dark ? 'bg-white/10 text-amber-300' : 'bg-[#c2410c] text-white'}`}>
+                    ${(plan as any).goldGlow
+                      ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white'
+                      : 'bg-gradient-to-r from-[#c2410c] to-rose-600 text-white'}`}>
                     ✦ {t(plan.badge, plan.badgeHi)}
                   </div>
                 )}
@@ -433,10 +436,10 @@ function PremiumContent() {
                     className={`w-full py-3.5 rounded-2xl text-sm font-bold transition-all flex items-center justify-center gap-2
                       ${isActivePlan
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
-                        : plan.dark
-                          ? 'bg-orange-500 hover:bg-orange-400 text-white shadow-lg shadow-black/20'
+                        : (plan as any).goldGlow
+                          ? 'bg-gradient-to-r from-amber-500 to-[#c2410c] hover:from-amber-600 hover:to-[#9a3412] text-white shadow-md shadow-amber-200/70'
                           : plan.highlight
-                            ? 'bg-[#c2410c] hover:bg-[#9a3412] text-white shadow-md shadow-orange-200'
+                            ? 'bg-gradient-to-r from-[#c2410c] to-rose-600 hover:from-[#9a3412] hover:to-rose-700 text-white shadow-md shadow-orange-200'
                             : 'bg-[#fffaf6] border border-orange-200 text-[#9a3412] hover:bg-orange-50'}
                       disabled:opacity-70`}
                   >

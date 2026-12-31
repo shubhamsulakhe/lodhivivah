@@ -11,8 +11,8 @@
     --gold: #f59e0b;
     --cream: #fffbf5;
   }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { scroll-behavior: smooth; overscroll-behavior-y: contain; }
   body {
     @apply bg-cream font-sans text-stone-800 antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;

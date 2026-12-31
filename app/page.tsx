@@ -38,15 +38,9 @@ const FEATURES = [
   },
   {
     icon: FileText, bg: 'bg-amber-50', ic: 'text-amber-700',
-    title: 'WhatsApp Biodata Fill', hindi: 'WhatsApp बायोडाटा ऑटो-फिल',
-    desc: 'Paste family WhatsApp text to auto-fill onboarding in seconds.',
-    descHi: 'WhatsApp बायोडाटा पेस्ट करें और 10 सेकंड में प्रोफाइल तैयार करें।'
-  },
-  {
-    icon: Download, bg: 'bg-amber-50', ic: 'text-amber-600',
-    title: 'Shareable Biodata Card', hindi: 'डाउनलोड होने वाला बायोडाटा कार्ड',
-    desc: 'Generate a clean verified PNG biodata card for family WhatsApp.',
-    descHi: 'परिवार को WhatsApp पर भेजने के लिए 1 क्लिक में सुंदर PNG कार्ड बनाएं।'
+    title: 'WhatsApp Biodata & Card', hindi: 'WhatsApp बायोडाटा व PNG कार्ड',
+    desc: 'Auto-fill your profile from WhatsApp text and download a shareable PNG biodata card.',
+    descHi: 'WhatsApp बायोडाटा से 10 सेकंड में प्रोफ़ाइल भरें और परिवार के लिए PNG कार्ड बनाएं।'
   },
   {
     icon: BellRing, bg: 'bg-blue-50', ic: 'text-blue-600',
@@ -410,49 +404,52 @@ export default function HomePage() {
       </section>
 
       {/* ── COMMUNITY SECTION ── */}
-      <section className="py-14 sm:py-20 bg-[#7c2d12] relative overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.07]"
-          style={{ backgroundImage:'radial-gradient(circle,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize:'22px 22px' }}/>
-        <div className="absolute top-0 right-0 w-80 h-80 rounded-full opacity-15 pointer-events-none"
-          style={{ background:'radial-gradient(circle,#f97316 0%,transparent 70%)', transform:'translate(30%,-30%)' }}/>
+      <section className="py-12 sm:py-16 bg-gradient-to-br from-[#fff3e6] via-[#ffeae0] to-[#fef3c7] border-y border-orange-200/70 relative overflow-hidden">
+        <div className="absolute inset-0 opacity-25"
+          style={{ backgroundImage:'radial-gradient(circle,rgba(194,65,12,0.18) 1px,transparent 1px)', backgroundSize:'24px 24px' }}/>
+        <div className="absolute top-0 right-0 w-72 h-72 rounded-full opacity-25 pointer-events-none"
+          style={{ background:'radial-gradient(circle,#fb7185 0%,transparent 70%)', transform:'translate(25%,-25%)' }}/>
 
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-8">
-          <div className="text-center mb-10">
-            <p className="text-orange-300 text-[11px] font-semibold tracking-[3px] uppercase mb-3">
-              {t('For Every Community · हर समाज के लिए', 'हर समाज के लिए · भरोसेमंद मंच')}
+          <div className="text-center mb-8 sm:mb-10">
+            <p className="text-[#c2410c] text-[11px] font-bold tracking-[2.5px] uppercase mb-2.5">
+              {t('For Every Community', 'हर समाज के लिए भरोसा')}
             </p>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white leading-tight mb-3"
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-[#431407] leading-tight mb-3"
               style={{ fontFamily:'Georgia,serif', letterSpacing:'-1px' }}>
               {t('Your Community,', 'आपका समाज,')}<br/>
-              <em className="text-orange-300" style={{ fontStyle:'italic', fontWeight:300 }}>
+              <em className="text-[#e11d48]" style={{ fontStyle:'italic', fontWeight:300 }}>
                 {t('Your Platform.', 'आपका मंच।')}
               </em>
             </h2>
-            <p className="text-orange-200/60 text-sm sm:text-base max-w-md mx-auto font-light">
-              {t('One verified platform for all. Browse your community first.', 'सभी के लिए एक सत्यापित मंच। पहले अपने समाज की प्रोफाइल देखें।')}
+            <p className="text-stone-600 text-sm sm:text-base max-w-md mx-auto">
+              {t('Tap any Samaj below to see live verified membership.', 'अपना समाज चुनें और लाइव सत्यापित सदस्य संख्या देखें।')}
             </p>
           </div>
 
-          {/* Live Community Pills with real approved counts */}
-          <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 mb-10">
+          {/* Interactive Live Community Pills */}
+          <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 mb-8">
             {BASE_COMMUNITIES.slice(0, 8).map((c, i) => {
               const liveCnt = communityCounts[c.value] ?? 0
+              const isSelected = activeCom === i
               return (
                 <button key={c.value} onClick={() => setActiveCom(i)}
                   className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border
-                              text-[13px] font-medium transition-all duration-200
-                              ${activeCom === i
-                                ? 'bg-orange-500 border-orange-400 text-white shadow-lg'
-                                : 'bg-white/8 border-white/15 text-white/80 hover:bg-white/15'}`}>
+                              text-[13px] font-semibold transition-all duration-200 card-interactive
+                              ${isSelected
+                                ? 'bg-gradient-to-r from-[#c2410c] to-rose-600 border-transparent text-white shadow-md shadow-orange-200'
+                                : 'bg-white/95 border-orange-200/80 text-[#431407] hover:border-orange-300 shadow-sm'}`}>
                   <span className={`w-2 h-2 rounded-full flex-shrink-0
-                    ${liveCnt > 0 ? 'bg-emerald-400' : 'bg-white/25'}
-                    ${activeCom === i && liveCnt > 0 ? 'animate-pulse' : ''}`}/>
+                    ${liveCnt > 0 ? (isSelected ? 'bg-emerald-300' : 'bg-emerald-500') : 'bg-stone-300'}
+                    ${isSelected && liveCnt > 0 ? 'animate-pulse' : ''}`}/>
                   <span>
-                    <span className="block text-[10px] opacity-60 leading-none mb-0.5">{lang === 'hi' ? c.label : c.hindi}</span>
+                    <span className={`block text-[10px] leading-none mb-0.5 ${isSelected ? 'text-white/80' : 'text-stone-400'}`}>
+                      {lang === 'hi' ? c.label : c.hindi}
+                    </span>
                     <span>{lang === 'hi' ? c.hindi : c.label}</span>
                   </span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold
-                    ${activeCom === i ? 'bg-white/25 text-white' : 'bg-white/10 text-white/70'}`}>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold
+                    ${isSelected ? 'bg-white/20 text-white' : 'bg-orange-50 text-[#c2410c]'}`}>
                     {liveCnt > 0 ? `${liveCnt}+` : t('Open', 'खुला')}
                   </span>
                 </button>
@@ -460,22 +457,21 @@ export default function HomePage() {
             })}
           </div>
 
-          {/* Stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 bg-white/8 border border-white/10
-                          rounded-2xl overflow-hidden">
+          {/* Luminous Stats Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 bg-white/95 backdrop-blur-sm border border-orange-200/80
+                          rounded-3xl overflow-hidden shadow-sm">
             {[
-              { v: count !== null ? `${count}+` : 'Live', l: t('Verified Profiles', 'सत्यापित प्रोफाइल'), h: t('सत्यापित प्रोफाइल', 'Verified Profiles') },
-              { v: stateCount !== null ? `${stateCount}+` : 'Live', l: t('States Covered', 'राज्यों में सेवा'), h: t('राज्यों में', 'States Covered') },
-              { v:'₹0',        l: t('To Register', 'रजिस्ट्रेशन मुफ्त'), h: t('रजिस्ट्रेशन मुफ्त', 'Free Signup') },
-              { v:'24h',       l: t('Profile Review', 'प्रोफाइल जाँच'), h: t('प्रोफाइल जाँच', 'Admin Review') },
+              { v: count !== null ? `${count}+` : 'Live', l: t('Verified Profiles', 'सत्यापित प्रोफ़ाइल'), clr: 'text-[#c2410c]' },
+              { v: stateCount !== null ? `${stateCount}+` : 'Live', l: t('States Active', 'सक्रिय राज्य'), clr: 'text-rose-600' },
+              { v:'₹0', l: t('Free Registration', 'मुफ्त रजिस्ट्रेशन'), clr: 'text-emerald-600' },
+              { v:'24h', l: t('Human Review', 'प्रोफ़ाइल समीक्षा'), clr: 'text-amber-600' },
             ].map((s,i) => (
               <div key={i} className="py-5 px-4 text-center border-b sm:border-b-0
-                                      border-r border-white/8 last:border-0
+                                      border-r border-orange-100 last:border-0
                                       [&:nth-child(2)]:border-r-0 sm:[&:nth-child(2)]:border-r">
-                <div className="text-3xl font-black text-white"
+                <div className={`text-3xl font-black ${s.clr}`}
                   style={{ fontFamily:'Georgia,serif' }}>{s.v}</div>
-                <div className="text-orange-200/60 text-[10px] font-medium uppercase tracking-wide mt-0.5">{s.l}</div>
-                <div className="text-orange-300/40 text-[9px] mt-0.5">{s.h}</div>
+                <div className="text-stone-500 text-[11px] font-semibold mt-1">{s.l}</div>
               </div>
             ))}
           </div>
@@ -570,9 +566,9 @@ export default function HomePage() {
           </div>
 
           <div className="text-center mt-8">
-            <Link href="/onboard"
-              className="inline-flex items-center gap-2 bg-[#c2410c] text-white font-bold
-                         text-sm px-8 py-3.5 rounded-2xl hover:bg-[#9a3412] transition-colors
+            <Link href={isLoggedIn ? '/profiles' : '/login?next=/onboard'}
+              className="inline-flex items-center gap-2 bg-gradient-to-r from-[#c2410c] to-rose-600 text-white font-bold
+                         text-sm px-8 py-3.5 rounded-2xl hover:from-[#9a3412] hover:to-rose-700 transition-all
                          shadow-lg shadow-orange-200">
               <Sparkles className="w-4 h-4"/> {t('See All Profiles — Register Free', 'सभी प्रोफाइल देखें — मुफ्त रजिस्टर करें')}
             </Link>
@@ -596,56 +592,54 @@ export default function HomePage() {
             </h2>
           </div>
 
-          {/* Big chat feature card */}
-          <div className="bg-[#7c2d12] rounded-3xl p-6 sm:p-10 mb-4 relative overflow-hidden">
-            <div className="absolute inset-0 opacity-[0.07]"
-              style={{ backgroundImage:'radial-gradient(circle,rgba(255,255,255,0.4) 1px,transparent 1px)', backgroundSize:'20px 20px' }}/>
+          {/* Big chat feature card — Luminous Warm Mixed Pastel */}
+          <div className="bg-gradient-to-br from-[#fff1f2] via-[#fff7ed] to-[#fef3c7] border-2 border-orange-200/80 rounded-3xl p-6 sm:p-10 mb-5 relative overflow-hidden shadow-sm">
             <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center gap-8">
               <div className="flex-1">
-                <div className="inline-flex items-center gap-2 bg-orange-500/20 border
-                                border-orange-500/30 px-3 py-1.5 rounded-full mb-4">
-                  <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"/>
-                  <span className="text-orange-300 text-xs font-semibold tracking-wide">
-                    {t('LIVE · Available Now', 'लाइव · अभी उपलब्ध')}
+                <div className="inline-flex items-center gap-2 bg-white border border-emerald-200 px-3 py-1.5 rounded-full mb-4 shadow-sm">
+                  <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"/>
+                  <span className="text-emerald-700 text-xs font-bold tracking-wide">
+                    {t('LIVE · Private & Safe', 'लाइव · पूर्णतः सुरक्षित')}
                   </span>
                 </div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white mb-2 leading-tight"
+                <h3 className="text-2xl sm:text-3xl font-black text-[#431407] mb-2 leading-tight"
                   style={{ fontFamily:'Georgia,serif' }}>
-                  {t('Direct Chat &', 'सीधी चैट व')}<br/>{t('Voice Calls', 'वॉइस कॉल')}
+                  {t('Direct Chat &', 'सीधी चैट व')}<br/>
+                  <span className="text-[#c2410c]">{t('Voice Calls', 'वॉइस कॉल')}</span>
                 </h3>
-                <p className="text-xs text-orange-300 font-medium mb-3">
-                  {t('सीधी बात — बिना नंबर share किए', 'बिना मोबाइल नंबर साझा किए सुरक्षित बात')}
+                <p className="text-xs text-rose-700 font-semibold mb-3">
+                  {t('Connect directly without sharing your phone number first', 'बिना मोबाइल नंबर साझा किए परिवार से सुरक्षित बातचीत')}
                 </p>
-                <p className="text-orange-200/60 text-sm leading-relaxed max-w-xs">
+                <p className="text-stone-600 text-sm leading-relaxed max-w-xs">
                   {t(
-                    'Chat privately after interest accepted. Voice call on Gold plan. No middleman, no broker.',
+                    'Chat privately after interest is accepted. Voice calling on Gold plan — no middleman, no broker.',
                     'प्रस्ताव स्वीकार होते ही सुरक्षित चैट करें। गोल्ड प्लान पर वॉइस कॉल उपलब्ध — बिना किसी बिचौलिए के।'
                   )}
                 </p>
               </div>
               {/* Mini chat preview */}
-              <div className="w-full sm:w-60 flex-shrink-0">
-                <div className="bg-white/10 backdrop-blur-sm rounded-2xl border border-white/15 overflow-hidden">
-                  <div className="bg-white/10 px-3 py-2.5 flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-orange-300 flex items-center
-                                    justify-center text-orange-900 font-bold text-xs">P</div>
+              <div className="w-full sm:w-64 flex-shrink-0">
+                <div className="bg-white rounded-2xl border border-orange-200/80 shadow-md overflow-hidden">
+                  <div className="bg-gradient-to-r from-[#fff3e6] to-[#ffe4e6] px-3.5 py-2.5 flex items-center gap-2.5 border-b border-orange-100">
+                    <div className="w-7 h-7 rounded-full bg-gradient-to-br from-orange-400 to-rose-500 flex items-center
+                                    justify-center text-white font-bold text-xs">P</div>
                     <div>
-                      <div className="text-white text-xs font-semibold">Priya</div>
+                      <div className="text-[#431407] text-xs font-bold">Priya</div>
                       <div className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full"/>
-                        <span className="text-emerald-300 text-[10px]">{t('Verified Match', 'सत्यापित मैच')}</span>
+                        <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"/>
+                        <span className="text-emerald-700 text-[10px] font-semibold">{t('Verified Match', 'सत्यापित मैच')}</span>
                       </div>
                     </div>
                   </div>
-                  <div className="p-3 space-y-2.5">
-                    <div className="bg-white/15 rounded-xl rounded-tl-sm px-3 py-2">
-                      <p className="text-white text-[11px]">Namaste! Profile bahut accha laga 🙏</p>
+                  <div className="p-3 space-y-2 bg-[#fffaf6]">
+                    <div className="bg-white border border-orange-100 rounded-xl rounded-tl-sm px-3 py-2 shadow-sm">
+                      <p className="text-stone-700 text-[11px]">Namaste! Profile bahut accha laga 🙏</p>
                     </div>
-                    <div className="bg-orange-500 rounded-xl rounded-tr-sm px-3 py-2 ml-4">
+                    <div className="bg-gradient-to-r from-[#c2410c] to-rose-600 rounded-xl rounded-tr-sm px-3 py-2 ml-4">
                       <p className="text-white text-[11px]">Namaste ji! Main Jabalpur se hoon 😊</p>
                     </div>
-                    <div className="bg-white/15 rounded-xl rounded-tl-sm px-3 py-2">
-                      <p className="text-white text-[11px]">Call pe milte hain? 💑</p>
+                    <div className="bg-white border border-orange-100 rounded-xl rounded-tl-sm px-3 py-2 shadow-sm">
+                      <p className="text-stone-700 text-[11px]">Parents baat karein is weekend? 💑</p>
                     </div>
                   </div>
                 </div>
@@ -705,31 +699,31 @@ export default function HomePage() {
               },
             ].map(plan => (
               <div key={plan.name}
-                className={`rounded-2xl p-5 border transition-all
+                className={`rounded-3xl p-5 border-2 transition-all card-interactive
                   ${plan.highlight
-                    ? 'bg-[#7c2d12] border-[#7c2d12] text-white'
-                    : 'bg-white border-orange-100'}`}>
+                    ? 'bg-gradient-to-b from-white via-[#fff8f3] to-[#ffedd5] border-[#ea580c] shadow-md shadow-orange-100'
+                    : plan.name === 'Gold'
+                      ? 'bg-gradient-to-br from-[#fffbeb] via-[#fff5d6] to-[#ffedd5] border-amber-300'
+                      : 'bg-white border-orange-100'}`}>
                 {plan.highlight && (
-                  <div className="text-orange-300 text-[10px] font-bold uppercase tracking-widest mb-3">
+                  <div className="inline-block bg-gradient-to-r from-[#c2410c] to-rose-600 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full mb-3">
                     {t('✦ Most Popular', '✦ सबसे लोकप्रिय')}
                   </div>
                 )}
-                <div className={`text-xs font-semibold mb-1 ${plan.highlight ? 'text-orange-300' : 'text-orange-500'}`}>
+                <div className="text-xs font-bold mb-1 text-[#c2410c]">
                   {plan.name} · {plan.hindi}
                 </div>
-                <div className={`font-black mb-4 ${plan.highlight ? 'text-white' : 'text-[#431407]'}`}
+                <div className="font-black mb-4 text-[#431407]"
                   style={{ fontFamily:'Georgia,serif' }}>
                   <span className="text-3xl">{plan.price}</span>
-                  <span className={`text-sm font-normal ml-1 ${plan.highlight ? 'text-orange-200/60' : 'text-stone-400'}`}>
+                  <span className="text-sm font-normal ml-1 text-stone-500">
                     {plan.period}
                   </span>
                 </div>
                 <div className="space-y-2 mb-5">
                   {plan.features.map(f => (
-                    <div key={f} className={`flex items-center gap-2 text-xs
-                      ${plan.highlight ? 'text-orange-100' : 'text-stone-500'}`}>
-                      <Check className={`w-3.5 h-3.5 flex-shrink-0
-                        ${plan.highlight ? 'text-emerald-400' : 'text-emerald-500'}`}/>
+                    <div key={f} className="flex items-center gap-2 text-xs text-stone-600">
+                      <Check className="w-3.5 h-3.5 flex-shrink-0 text-emerald-600"/>
                       {f}
                     </div>
                   ))}
@@ -737,10 +731,10 @@ export default function HomePage() {
                 <Link href="/premium"
                   className={`block text-center text-sm font-bold py-2.5 rounded-xl transition-all
                     ${plan.highlight
-                      ? 'bg-orange-500 text-white hover:bg-orange-400'
+                      ? 'bg-gradient-to-r from-[#c2410c] to-rose-600 text-white hover:from-[#9a3412] hover:to-rose-700'
                       : plan.price === '₹0'
                         ? 'bg-[#fffaf6] border border-orange-200 text-orange-700 hover:bg-orange-50'
-                        : 'bg-[#7c2d12] text-white hover:bg-[#9a3412]'}`}>
+                        : 'bg-gradient-to-r from-amber-500 to-[#c2410c] text-white hover:from-amber-600 hover:to-[#9a3412]'}`}>
                   {plan.price === '₹0'
                     ? t('Get Started Free', 'मुफ्त शुरू करें')
                     : t(`Upgrade to ${plan.name}`, `${plan.hindi} प्लान लें`)}
@@ -772,38 +766,36 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── FINAL CTA ── */}
-      <section className="py-16 sm:py-24 px-4 sm:px-8 bg-[#431407] text-center relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10"
-          style={{ backgroundImage:'radial-gradient(circle,rgba(249,115,22,0.5) 1px,transparent 1px)', backgroundSize:'28px 28px' }}/>
-        <div className="absolute inset-0"
-          style={{ background:'radial-gradient(ellipse 80% 60% at 50% 50%,rgba(234,88,12,0.15) 0%,transparent 70%)' }}/>
+      {/* ── FINAL CTA (Warm Vibrant Mixed Sunrise) ── */}
+      <section className="py-14 sm:py-20 px-4 sm:px-8 bg-gradient-to-br from-[#fff3e6] via-[#ffe4e6]/80 to-[#fef3c7] border-t border-orange-200/70 text-center relative overflow-hidden">
+        <div className="absolute inset-0 opacity-20"
+          style={{ backgroundImage:'radial-gradient(circle,rgba(234,88,12,0.22) 1px,transparent 1px)', backgroundSize:'26px 26px' }}/>
         <div className="relative z-10 max-w-xl mx-auto">
-          <span className="text-orange-300/60 text-[11px] font-semibold tracking-[3px] uppercase block mb-4">
-            {t('Start Today · आज ही शुरू करें', 'आज ही शुरू करें')}
+          <span className="inline-block bg-white/80 border border-orange-200 text-[#c2410c] text-[11px] font-bold tracking-[2px] uppercase px-3 py-1 rounded-full mb-4">
+            {t('Start Today', 'आज ही शुरू करें')}
           </span>
-          <h2 className="text-4xl sm:text-5xl font-black text-white leading-tight mb-4"
+          <h2 className="text-4xl sm:text-5xl font-black text-[#431407] leading-tight mb-4"
             style={{ fontFamily:'Georgia,serif', letterSpacing:'-2px' }}>
             {t('Your forever', 'आपका जीवनसाथी')}<br/>
-            <em className="text-orange-300" style={{ fontStyle:'italic', fontWeight:300 }}>
+            <em className="text-[#e11d48]" style={{ fontStyle:'italic', fontWeight:300 }}>
               {t('starts right here.', 'यहाँ से शुरू होता है।')}
             </em>
           </h2>
-          <p className="text-orange-200/40 text-sm font-light mb-8 max-w-xs mx-auto leading-relaxed">
+          <p className="text-stone-600 text-sm mb-8 max-w-xs mx-auto leading-relaxed">
             {t('Join verified families across India. 2 minutes to register. Free forever.', 'सत्यापित परिवारों से जुड़ें। 2 मिनट में रजिस्ट्रेशन। हमेशा मुफ्त।')}
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Link href={isLoggedIn ? '/dashboard' : '/onboard'}
+            <Link href={isLoggedIn ? '/dashboard' : '/login?next=/onboard'}
               className="w-full sm:w-auto flex items-center justify-center gap-2
-                         bg-white text-[#7c2d12] font-bold text-base px-10 py-4
-                         rounded-2xl hover:bg-orange-50 transition-all
-                         hover:-translate-y-0.5 shadow-xl">
+                         bg-gradient-to-r from-[#c2410c] to-rose-600 text-white font-bold text-base px-10 py-4
+                         rounded-2xl hover:from-[#9a3412] hover:to-rose-700 transition-all
+                         hover:-translate-y-0.5 shadow-lg shadow-orange-200">
               {isLoggedIn
                 ? t('Open My Dashboard →', 'मेरा डैशबोर्ड खोलें →')
                 : t('Create Free Profile →', 'मुफ्त प्रोफाइल बनाएं →')}
             </Link>
             <Link href="/profiles"
-              className="text-orange-300/80 hover:text-orange-200 text-sm font-medium transition-colors py-4">
+              className="text-[#9a3412] hover:text-[#c2410c] text-sm font-bold transition-colors py-3 px-4">
               {t('Browse profiles ↗', 'प्रोफाइल देखें ↗')}
             </Link>
           </div>

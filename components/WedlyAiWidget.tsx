@@ -27,7 +27,7 @@ export default function WedlyAiWidget() {
   if (/^\/chat\/.+/.test(pathname)) return null
 
   return (
-    <div className="print:hidden fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40">
+    <div className="hidden md:block print:hidden fixed bottom-6 right-6 z-40">
       {open && (
         <div className="mb-3 w-[calc(100vw-2rem)] sm:w-[375px] max-w-[390px] animate-fade-up">
           <WedlyAiClient variant="widget" initialMode={initialMode} onClose={() => setOpen(false)} />
