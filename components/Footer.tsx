@@ -34,11 +34,11 @@ export default function Footer() {
             <div className="flex flex-col gap-2.5">
               {[
                 { href:'/profiles',  label:'Browse Profiles',  hindi:'प्रोफ़ाइल देखें' },
-                { href:'/onboard',   label:'Register Free',    hindi:'मुफ्त रजिस्टर'  },
+                { href:'/login?next=/onboard', label:'Register Free', hindi:'मुफ्त रजिस्टर' },
                 { href:'/login',     label:'Login',            hindi:'लॉगिन'           },
+                { href:'/assistant', label:'AI Match ✨',       hindi:'AI मैच खोज ✨'    },
                 { href:'/premium',   label:'Premium Plans',    hindi:'प्रीमियम प्लान' },
                 { href:'/events',    label:'Samaj Events',     hindi:'परिचय सम्मेलन'  },
-                { href:'/chat',      label:'Messages',         hindi:'संदेश'           },
                 { href:'/dashboard', label:'Dashboard',        hindi:'डैशबोर्ड'        },
               ].map(l => (
                 <Link key={l.href} href={l.href}
@@ -49,6 +49,13 @@ export default function Footer() {
                   </span>
                 </Link>
               ))}
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event('wedly:open-install'))}
+                className="text-orange-300/80 hover:text-orange-200 text-sm font-semibold transition-colors flex items-center gap-1.5 text-left mt-1"
+              >
+                <span>📱 {t('Install Mobile App', 'मोबाइल ऐप इंस्टॉल करें')}</span>
+              </button>
             </div>
           </div>
 

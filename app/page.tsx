@@ -131,7 +131,7 @@ export default function HomePage() {
       <Navbar />
 
       {/* ── HERO ── */}
-      <section className="relative pt-20 pb-12 sm:pt-24 sm:pb-16 px-4 sm:px-8 overflow-hidden">
+      <section className="relative pt-[76px] pb-8 sm:pt-20 sm:pb-12 px-4 sm:px-8 overflow-hidden">
         {/* BG layers */}
         <div className="absolute inset-0 pointer-events-none select-none">
           <div className="absolute top-0 right-0 w-72 h-72 sm:w-[520px] sm:h-[520px] rounded-full opacity-25"
@@ -199,7 +199,7 @@ export default function HomePage() {
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center
                               justify-center lg:justify-start gap-3 mb-7">
-                <Link href={isLoggedIn ? '/dashboard' : '/onboard'}
+                <Link href={isLoggedIn ? '/dashboard' : '/login?next=/onboard'}
                   className="flex items-center justify-center gap-2 bg-gradient-to-r from-[#9a3412] to-[#c2410c]
                              hover:from-[#7c2d12] hover:to-[#9a3412] text-white font-bold text-base
                              px-7 py-4 rounded-2xl transition-all shadow-lg
@@ -361,7 +361,7 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  <Link href={isLoggedIn ? '/profiles' : '/onboard'}
+                  <Link href={isLoggedIn ? '/profiles' : '/login?next=/onboard'}
                     className="w-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-bold py-3 rounded-xl shadow-md transition-colors flex items-center justify-center gap-2">
                     <Shield className="w-3.5 h-3.5"/>
                     {isLoggedIn
@@ -377,7 +377,7 @@ export default function HomePage() {
           {liveEvent && (
             <Link
               href="/events"
-              className="mt-8 sm:mt-10 block bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border-2 border-orange-200/80 hover:border-[#c2410c] rounded-2xl p-4 sm:px-6 transition-all shadow-sm group"
+              className="mt-5 sm:mt-6 block bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border-2 border-orange-200/80 hover:border-[#c2410c] rounded-2xl p-3.5 sm:px-6 transition-all shadow-sm group"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">

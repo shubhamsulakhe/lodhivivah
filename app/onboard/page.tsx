@@ -73,7 +73,7 @@ export default function OnboardPage() {
     async function init() {
       // Use getSession to avoid auth lock
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session?.user) { router.push('/login'); return }
+      if (!session?.user) { router.replace('/login?next=/onboard'); return }
 
       const user = session.user
       setAuthUserId(user.id)
@@ -376,11 +376,14 @@ export default function OnboardPage() {
               <h1 className="text-xl sm:text-2xl font-black text-[#431407]"
                 style={{ fontFamily:'Georgia,serif' }}>
                 {stepIdx === 0 && userName
-                  ? t(`Hi, ${userName.split(' ')[0]}! 👋`, `नमस्ते, ${userName.split(' ')[0]}! 👋`)
+                  ? t(`Hi, ${userName.split(' ')[0]}!`, `नमस्ते, ${userName.split(' ')[0]}!`)
                   : t(currentStep.label, currentStep.hindi)}
               </h1>
-              <p className="text-orange-500 text-xs font-medium mt-0.5">
-                {lang === 'hi' ? currentStep.label : currentStep.hindi}
+              <p className="text-stone-500 text-xs font-medium mt-0.5">
+                {t(
+                  `Step ${stepIdx + 1} of ${STEPS.length} · ${currentStep.required ? 'Required' : 'Optional'}`,
+                  `चरण ${stepIdx + 1}/${STEPS.length} · ${currentStep.required ? 'आवश्यक' : 'वैकल्पिक'}`
+                )}
               </p>
             </div>
           </div>
@@ -395,13 +398,6 @@ export default function OnboardPage() {
                 'Details pre-filled from your WhatsApp biodata! Review each step and complete your profile.',
                 'आपके WhatsApp बायोडाटा से जानकारी भर दी गई है! कृपया जाँचें और आगे बढ़ें।'
               )}
-            </div>
-          )}
-          {!currentStep.required && (
-            <div className="flex items-center gap-2 mt-2 bg-blue-50 border border-blue-100 px-3 py-2 rounded-xl w-fit">
-              <span className="text-[11px] text-blue-600 font-medium">
-                {t('Optional — more info = more matches', 'वैकल्पिक — अधिक जानकारी से बेहतर रिश्ते मिलते हैं')}
-              </span>
             </div>
           )}
         </div>
@@ -504,7 +500,7 @@ export default function OnboardPage() {
 
               <div>
                 <label className="text-xs font-semibold text-stone-500 uppercase tracking-wide block mb-3">
-                  {t('I am a · मैं हूँ *', 'प्रोफाइल किसके लिए (वर / वधू) *')}
+                  {t('Profile Gender *', 'प्रोफाइल किसके लिए (वर / वधू) *')}
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   {[{v:'male',e:'🤵',l:'Groom',h:'दूल्हा (वर)'},{v:'female',e:'👰',l:'Bride',h:'दुल्हन (वधू)'}].map(g => (
@@ -514,11 +510,8 @@ export default function OnboardPage() {
                           ? 'border-orange-500 bg-orange-50'
                           : 'border-stone-200 bg-white hover:border-orange-300'}`}>
                       <span className="text-2xl">{g.e}</span>
-                      <div>
-                        <div className={`font-semibold text-sm
-                          ${form.gender===g.v ? 'text-orange-700' : 'text-stone-800'}`}>{t(g.l, g.h)}</div>
-                        <div className="text-[10px] text-stone-400">{lang === 'hi' ? g.l : g.h}</div>
-                      </div>
+                      <div className={`font-semibold text-sm
+                        ${form.gender===g.v ? 'text-orange-700' : 'text-stone-800'}`}>{t(g.l, g.h)}</div>
                     </button>
                   ))}
                 </div>
@@ -584,12 +577,11 @@ export default function OnboardPage() {
                     {v:'widowed',      l:'Widowed',   h:'विधवा/विधुर'},
                   ].map(m => (
                     <button key={m.v} type="button" onClick={() => set('marital_status', m.v)}
-                      className={`py-2.5 rounded-xl border text-xs font-medium transition-all
+                      className={`py-2.5 rounded-xl border text-xs font-semibold transition-all
                         ${form.marital_status===m.v
                           ? 'bg-orange-50 border-orange-400 text-orange-700'
                           : 'border-stone-200 text-stone-600'}`}>
                       {t(m.l, m.h)}
-                      <div className="text-[9px] opacity-60">{lang === 'hi' ? m.l : m.h}</div>
                     </button>
                   ))}
                 </div>
@@ -734,33 +726,6 @@ export default function OnboardPage() {
                     <option key={h?.value||h} value={h?.value||h}>{h?.label||h}</option>
                   ))}
                 </select>
-              </div>
-
-              {/* Final score */}
-              <div className={`rounded-2xl p-4 border-2 mt-2
-                ${score>=60 ? 'bg-emerald-50 border-emerald-300'
-                : score>=40 ? 'bg-orange-50 border-orange-300'
-                : 'bg-red-50 border-red-200'}`}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold text-stone-800 text-sm">{t('Your Profile Score', 'आपका प्रोफाइल स्कोर')}</span>
-                  <span className={`font-black text-xl
-                    ${score>=60 ? 'text-emerald-600' : score>=40 ? 'text-orange-600' : 'text-red-600'}`}>
-                    {score}%
-                  </span>
-                </div>
-                <div className="h-2 bg-white rounded-full overflow-hidden mb-2">
-                  <div className="h-full rounded-full transition-all duration-500"
-                    style={{ width:`${score}%`,
-                      background: score>=60 ? '#22c55e' : score>=40 ? '#f97316' : '#ef4444' }}/>
-                </div>
-                <p className={`text-xs font-medium
-                  ${score>=60 ? 'text-emerald-700' : score>=40 ? 'text-orange-700' : 'text-red-600'}`}>
-                  {score >= 60
-                    ? t('✅ Your profile will be visible to all matches!', '✅ आपकी प्रोफाइल सभी मैचों को दिखाई देगी!')
-                    : score >= 40
-                      ? t('🌟 Profile will be submitted for admin review', '🌟 आपकी प्रोफाइल सत्यापन के लिए भेजी जाएगी')
-                      : t('⚠️ Add a photo and city for better visibility', '⚠️ बेहतर परिणाम के लिए फोटो और शहर जोड़ें')}
-                </p>
               </div>
             </div>
           )}
