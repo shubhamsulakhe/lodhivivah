@@ -16,6 +16,7 @@ import {
 } from '@/lib/wedlyAi'
 import { COMMUNITIES, getCommunityLabel } from '@/lib/communities'
 import { PLAN_PRICING } from '@/lib/pricing'
+import { getEffectivePlan } from '@/lib/subscriptions'
 
 export const dynamic = 'force-dynamic'
 
@@ -342,7 +343,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Match Search quota check for Free plan (gentle 5/day limit if ai_query_logs exists)
-    const isSilverOrGold = myProfile.plan === 'silver' || myProfile.plan === 'gold'
+    const effPlan = getEffectivePlan(myProfile)
+    const isSilverOrGold = effPlan.plan === 'silver' || effPlan.plan === 'gold'
     if (!isSilverOrGold) {
       try {
         const startOfDay = new Date()
@@ -372,7 +374,7 @@ export async function POST(req: NextRequest) {
     const previousCriteria = body?.previousCriteria as ExtractedSearchCriteria | undefined
     const criteria = await extractSearchCriteria(message, myProfile.gender, previousCriteria)
     const targetGender = criteria.gender || (myProfile.gender === 'male' ? 'female' : 'male')
-    const isGold = myProfile.plan === 'gold'
+    const isGold = effPlan.plan === 'gold'
 
     const requestedOtherSamaj =
       Boolean(criteria.community && myProfile.community && criteria.community !== myProfile.community) && !isGold

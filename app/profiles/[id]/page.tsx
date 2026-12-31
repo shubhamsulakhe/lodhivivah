@@ -16,6 +16,7 @@ import {
 import { getAge } from '@/lib/utils'
 import { Notifications } from '@/lib/notifications'
 import { computeMatchInsight, formatWhatsAppBiodata } from '@/lib/matchScore'
+import { getEffectivePlan } from '@/lib/subscriptions'
 import { useLang } from '@/components/LanguageProvider'
 import { useOnlineUsers } from '@/components/PresenceProvider'
 import toast from 'react-hot-toast'
@@ -208,7 +209,7 @@ export default function ProfileDetailPage() {
   }
 
   function canViewContact() {
-    return myProfile?.is_premium && interest?.status === 'accepted' && Boolean(chatId)
+    return getEffectivePlan(myProfile).isPremium && interest?.status === 'accepted' && Boolean(chatId)
   }
 
   const isMutualMatch = interest?.status === 'accepted' && Boolean(chatId)

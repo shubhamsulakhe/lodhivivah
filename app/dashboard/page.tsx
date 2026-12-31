@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { Notifications } from '@/lib/notifications'
+import { computeProfileCompleteness, getEffectivePlan } from '@/lib/subscriptions'
 import { computeMatchInsight } from '@/lib/matchScore'
 import { isPushSupported, hasActivePushSubscription, subscribeToPush, getPushErrorMessage } from '@/lib/pushClient'
 import { useLang } from '@/components/LanguageProvider'
@@ -65,6 +66,28 @@ function DashboardContent() {
     if (!prof) { router.push('/onboard'); return }
     setProfile(prof)
     setLoading(false)
+
+    // Non-blocking subscription lifecycle check (auto-expire overdue, milestone 7-day trial, heartbeat)
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session?.access_token) return
+      try {
+        const res = await fetch('/api/subscriptions/sync', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        })
+        if (!res.ok) return
+        const sync = await res.json()
+        if (sync.trialGranted) {
+          toast.success(t('🎁 80%+ Profile Complete! 7-Day Free Silver Unlocked!', '🎁 80%+ प्रोफ़ाइल पूर्ण! 7-दिन का मुफ्त Silver सक्रिय हो गया!'), { duration: 6000 })
+          const { data: refreshed } = await supabase.from('profiles').select('*').eq('id', prof.id).maybeSingle()
+          if (refreshed) setProfile(refreshed)
+        } else if (sync.expiredNow) {
+          toast(t('Your Silver trial ended — profile is back on Free plan.', 'आपका Silver ट्रायल समाप्त हो गया — प्रोफ़ाइल Free प्लान पर है।'), { icon: '⏳' })
+          const { data: refreshed } = await supabase.from('profiles').select('*').eq('id', prof.id).maybeSingle()
+          if (refreshed) setProfile(refreshed)
+        }
+      } catch {}
+    })
 
     const [{ data: recv }, { data: sentData }, { data: chatData }] = await Promise.all([
       supabase.from('interests')
@@ -243,7 +266,8 @@ function DashboardContent() {
       </div></>
   )
 
-  const { pct: completeness, missing: missingFields } = getCompleteness()
+  const { pct: completeness, missing: missingFields } = computeProfileCompleteness(profile, lang)
+  const effectivePlan = getEffectivePlan(profile)
   const pendingReceived = interests.filter(i => i.status === 'pending')
   const acceptedCount = interests.filter(i => i.status === 'accepted').length + sent.filter(i => i.status === 'accepted').length
 
@@ -325,14 +349,17 @@ function DashboardContent() {
                     {profile.name}
                   </h1>
                   <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                    {profile.is_premium ? (
+                    {effectivePlan.isPremium ? (
                       <span className="inline-flex items-center gap-1 bg-amber-100 border border-amber-300 text-amber-900 text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-full">
-                        <Crown className="w-3 h-3 fill-amber-500 text-amber-700" /> {profile.plan?.toUpperCase()}
+                        <Crown className="w-3 h-3 fill-amber-500 text-amber-700" />
+                        {effectivePlan.isTrial
+                          ? `${effectivePlan.plan.toUpperCase()} TRIAL${effectivePlan.daysLeft !== null ? ` · ${effectivePlan.daysLeft}d` : ''}`
+                          : effectivePlan.plan.toUpperCase()}
                       </span>
                     ) : (
                       <Link href="/premium"
                         className="inline-flex items-center gap-1 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[#c2410c] text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-full transition-colors">
-                        <Crown className="w-3 h-3" /> {t('Free · Upgrade', 'मुफ्त · अपग्रेड')}
+                        <Crown className="w-3 h-3" /> {effectivePlan.isExpired ? t('Trial Ended · Renew', 'समाप्त · अपग्रेड') : t('Free · Upgrade', 'मुफ्त · अपग्रेड')}
                       </Link>
                     )}
                     <span className={`text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-bold
@@ -380,8 +407,11 @@ function DashboardContent() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between text-[11px] mb-1.5">
                     <span className="text-[#7c2d12] font-semibold truncate">
-                      {t(`Profile ${completeness}% — Add ${missingFields.slice(0, 2).join(', ')} for 3x views`,
-                        `प्रोफ़ाइल ${completeness}% — बेहतर रिस्पॉन्स के लिए ${missingFields.slice(0, 2).join(', ')} जोड़ें`)}
+                      {!effectivePlan.isPremium && !profile?.trial_used_at && !effectivePlan.isExpired
+                        ? t(`Profile ${completeness}% — Reach 80% + photo for 7-Day Free Silver 🎁`,
+                            `प्रोफ़ाइल ${completeness}% — 80% + फोटो पर 7-दिन मुफ्त Silver पाएं 🎁`)
+                        : t(`Profile ${completeness}% — Add ${missingFields.slice(0, 2).join(', ')} for 3x views`,
+                            `प्रोफ़ाइल ${completeness}% — बेहतर रिस्पॉन्स के लिए ${missingFields.slice(0, 2).join(', ')} जोड़ें`)}
                     </span>
                     <span className="text-[#c2410c] font-extrabold ml-2 flex-shrink-0 group-hover:translate-x-0.5 transition-transform">
                       {t('Finish →', 'पूरा करें →')}

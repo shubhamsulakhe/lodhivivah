@@ -15,8 +15,9 @@ import {
 } from '@/lib/pricing'
 import {
   Check, Crown, Phone, MessageCircle, Eye, Heart, Star, Zap,
-  ShieldCheck, Sparkles, X, Loader2, Copy, ExternalLink, FileCheck2
+  ShieldCheck, Sparkles, X, Loader2, Copy, ExternalLink, FileCheck2, QrCode, Clock, Gift
 } from 'lucide-react'
+import { getEffectivePlan, EffectivePlanState } from '@/lib/subscriptions'
 import toast from 'react-hot-toast'
 
 declare global {
@@ -34,6 +35,8 @@ interface CheckoutState {
   orderId?: string
   amountPaise?: number
   upiId?: string | null
+  upiDeepLink?: string | null
+  qrDataUrl?: string | null
   email?: string
 }
 
@@ -128,6 +131,10 @@ function PremiumContent() {
   const [months, setMonths] = useState<BillingMonths>(3)
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null)
   const [currentPlan, setCurrentPlan] = useState<string | null>(null)
+  const [effectiveState, setEffectiveState] = useState<EffectivePlanState | null>(null)
+  const [pendingUpgrade, setPendingUpgrade] = useState<any | null>(null)
+  const [trialUsed, setTrialUsed] = useState(false)
+  const [trialMissingInfo, setTrialMissingInfo] = useState<{ pct: number; missing: string[] } | null>(null)
   const [profileName, setProfileName] = useState<string>('')
   const [checkout, setCheckout] = useState<CheckoutState | null>(null)
   const [utr, setUtr] = useState('')
@@ -140,12 +147,36 @@ function PremiumContent() {
       if (!session?.user) return
       const { data: prof } = await supabase
         .from('profiles')
-        .select('plan, is_premium, name')
+        .select('*')
         .eq('user_id', session.user.id)
         .maybeSingle()
       if (prof) {
-        setCurrentPlan(prof.is_premium ? prof.plan : 'free')
+        const eff = getEffectivePlan(prof)
+        setEffectiveState(eff)
+        setCurrentPlan(eff.plan)
+        setTrialUsed(Boolean(prof.trial_used_at || prof.is_trial || eff.isExpired))
         setProfileName(prof.name || '')
+
+        // Background sync (auto-expires overdue plans & loads pending UPI requests)
+        try {
+          const syncRes = await fetch('/api/subscriptions/sync', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          })
+          if (syncRes.ok) {
+            const syncData = await syncRes.json()
+            if (syncData.pendingRequests?.[0]) setPendingUpgrade(syncData.pendingRequests[0])
+            if (syncData.expiredNow) {
+              setCurrentPlan('free')
+              setEffectiveState(prev => (prev ? { ...prev, plan: 'free', isPremium: false, isExpired: true } : prev))
+            }
+            if (syncData.trialGranted) {
+              setCurrentPlan('silver')
+              setTrialUsed(true)
+              toast.success(t('🎁 7-Day Free Silver Unlocked!', '🎁 7-दिन का मुफ्त Silver ट्रायल सक्रिय!'))
+            }
+          }
+        } catch {}
       }
     }
     loadUserPlan()
@@ -228,12 +259,15 @@ function PremiumContent() {
         })
         rzp.open()
       } else {
+        setTrialMissingInfo(null)
         setCheckout({
           plan: planId,
           months,
           mode: 'manual_upi',
           amountInr: data.amountInr,
           upiId: data.upiId || process.env.NEXT_PUBLIC_WEDLY_UPI_ID || null,
+          upiDeepLink: data.upiDeepLink || null,
+          qrDataUrl: data.qrDataUrl || null,
           email: data.email || session.user.email || '',
         })
       }
@@ -246,6 +280,10 @@ function PremiumContent() {
 
   async function logUpgradeRequest(requestType: 'upi' | 'trial', openWhatsAppAfter = false) {
     if (!checkout) return
+    if (requestType === 'upi' && checkout.upiId && utr.trim().length < 6) {
+      toast.error(t('Please pay via QR / UPI first and enter your 12-digit UTR', 'कृपया QR/UPI से भुगतान करके अपना UTR नंबर दर्ज करें'))
+      return
+    }
     const { data: { session } } = await supabase.auth.getSession()
     if (!session?.user) {
       router.push('/login')
@@ -268,16 +306,37 @@ function PremiumContent() {
         }),
       })
 
+      const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}))
-        throw new Error(d?.error || 'Could not submit request')
+        throw new Error(data?.error || 'Could not submit request')
+      }
+
+      if (data.trialActivated) {
+        setCurrentPlan('silver')
+        setTrialUsed(true)
+        setCheckout(null)
+        toast.success(t('🎁 7-Day Free Silver Activated immediately!', '🎁 7-दिन का मुफ्त Silver प्लान तुरंत सक्रिय हो गया!'), { duration: 5000 })
+        router.push('/dashboard')
+        return
+      }
+
+      if (data.needsProfileCompletion) {
+        setTrialMissingInfo({ pct: data.pct || 0, missing: data.missing || [] })
+        toast(
+          t(
+            `Complete 80% + photo (${data.pct || 0}% now) to unlock 7-day trial instantly!`,
+            `7-दिन का मुफ्त ट्रायल पाने के लिए 80% प्रोफ़ाइल + फोटो पूरी करें (${data.pct || 0}% पूर्ण)!`
+          ),
+          { icon: '🎁', duration: 5000 }
+        )
+        return
       }
 
       setRequestSent(true)
       toast.success(
         requestType === 'trial'
           ? t('7-day Silver trial requested! Admin notified 🔔', '7-दिन का Silver ट्रायल अनुरोध भेज दिया गया! 🔔')
-          : t('Activation request logged! 🔔', 'अपग्रेड अनुरोध दर्ज हो गया! 🔔'),
+          : t('Payment submitted for Admin verification! 🔔', 'भुगतान पुष्टि के लिए सबमिट हो गया! 🔔'),
         { duration: 4000 }
       )
 
@@ -292,9 +351,9 @@ function PremiumContent() {
     }
   }
 
-  const upiDeepLink = checkout?.upiId
+  const upiDeepLink = checkout?.upiDeepLink || (checkout?.upiId
     ? `upi://pay?pa=${encodeURIComponent(checkout.upiId)}&pn=Wedly&am=${checkout.amountInr}&cu=INR&tn=${encodeURIComponent(`Wedly ${checkout.plan} ${checkout.months}m`)}`
-    : null
+    : null)
 
   return (
     <div className="min-h-screen bg-[#fffaf6]">
@@ -322,7 +381,7 @@ function PremiumContent() {
             )}
           </p>
 
-          {/* Billing cycle switcher */}
+        {/* Billing cycle switcher */}
           <div className="mt-6 inline-flex items-center bg-white border border-orange-200 rounded-2xl p-1 shadow-sm gap-1 max-w-full">
             {([1, 3, 6] as BillingMonths[]).map((m) => {
               const info = BILLING_DISCOUNTS[m]
@@ -349,6 +408,41 @@ function PremiumContent() {
             })}
           </div>
         </div>
+
+        {/* Live Plan / Trial / Pending Verification Banner */}
+        {(effectiveState?.isPremium || effectiveState?.isExpired || pendingUpgrade) && (
+          <div className="max-w-3xl mx-auto mb-6 animate-fade-up">
+            {pendingUpgrade ? (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs text-amber-900 font-semibold">
+                  <Clock className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                  <span>
+                    {t(
+                      `Payment verification pending for ${String(pendingUpgrade.plan || '').toUpperCase()} (${pendingUpgrade.months} mo · ₹${pendingUpgrade.amount_inr}). Team activates within minutes after UPI check.`,
+                      `${String(pendingUpgrade.plan || '').toUpperCase()} प्लान (₹${pendingUpgrade.amount_inr}) की पुष्टि प्रतीक्षारत है — UPI जाँच के तुरंत बाद सक्रिय होगा।`
+                    )}
+                  </span>
+                </div>
+              </div>
+            ) : effectiveState?.isExpired ? (
+              <div className="bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs text-rose-800 font-semibold">
+                <Clock className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>
+                  {t('Your trial or previous plan ended — choose Silver or Gold below to unlock contacts immediately.', 'आपका पिछला ट्रायल/प्लान समाप्त हो गया है — संपर्क अनलॉक रखने के लिए नीचे से नया प्लान चुनें।')}
+                </span>
+              </div>
+            ) : effectiveState?.isPremium && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-xs text-emerald-900 font-bold">
+                <span className="flex items-center gap-2">
+                  <Crown className="w-4 h-4 text-emerald-600" />
+                  {effectiveState.isTrial
+                    ? t(`Silver Free Trial Active · ${effectiveState.daysLeft ?? 0} days left`, `Silver मुफ्त ट्रायल सक्रिय · ${effectiveState.daysLeft ?? 0} दिन शेष`)
+                    : t(`${effectiveState.plan.toUpperCase()} Plan Active${effectiveState.daysLeft !== null ? ` · ${effectiveState.daysLeft} days left` : ''}`, `${effectiveState.plan.toUpperCase()} प्लान सक्रिय`)}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Plan cards */}
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 animate-fade-up">
@@ -543,19 +637,36 @@ function PremiumContent() {
 
             <div className="p-5 space-y-4">
               {checkout.upiId ? (
-                /* Direct UPI Path (when UPI ID configured, zero gateway fee) */
+                /* Scannable Amount-Locked UPI QR + Safe Admin UTR Verification */
                 <>
                   <div className="bg-[#fffaf6] border border-orange-200 rounded-2xl p-4 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#431407]">{t('Step 1: Pay via any UPI App', 'स्टेप 1: UPI ऐप से भुगतान करें')}</span>
+                      <span className="text-xs font-bold text-[#431407] flex items-center gap-1.5">
+                        <QrCode className="w-3.5 h-3.5 text-[#c2410c]" />
+                        {t('Step 1: Scan QR or Pay via UPI', 'स्टेप 1: QR स्कैन करें या UPI से भरें')}
+                      </span>
                       <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">0% fee</span>
                     </div>
+
+                    {checkout.qrDataUrl && (
+                      <div className="bg-white border border-orange-100 rounded-2xl p-3 flex flex-col items-center">
+                        <img
+                          src={checkout.qrDataUrl}
+                          alt={`Scan to pay ₹${checkout.amountInr}`}
+                          className="w-40 h-40 object-contain rounded-xl"
+                        />
+                        <p className="text-[10px] text-stone-500 font-semibold mt-1">
+                          {t(`Scan with GPay / PhonePe / Paytm · ₹${checkout.amountInr}`, `GPay / PhonePe / Paytm से स्कैन करें · ₹${checkout.amountInr}`)}
+                        </p>
+                      </div>
+                    )}
+
                     {upiDeepLink && (
                       <a
                         href={upiDeepLink}
                         className="flex items-center justify-center gap-2 w-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-sm font-bold py-3 rounded-xl transition-colors shadow-sm"
                       >
-                        <ExternalLink className="w-4 h-4" /> {t(`Pay ₹${checkout.amountInr} Now`, `₹${checkout.amountInr} अभी भुगतान करें`)}
+                        <ExternalLink className="w-4 h-4" /> {t(`Open UPI App · ₹${checkout.amountInr}`, `UPI ऐप खोलें · ₹${checkout.amountInr}`)}
                       </a>
                     )}
                     <div className="flex items-center justify-between bg-white border border-orange-100 rounded-xl px-3 py-2">
@@ -575,7 +686,7 @@ function PremiumContent() {
 
                   <div>
                     <label className="block text-xs font-bold text-stone-600 mb-1.5">
-                      {t('Step 2: Enter 12-digit UPI Ref / UTR', 'स्टेप 2: UPI ट्रांज़ैक्शन नंबर (UTR) लिखें')}
+                      {t('Step 2: Enter 12-digit UPI Ref / UTR', 'स्टेप 2: 12-अंक का UPI UTR / Ref नंबर लिखें')}
                     </label>
                     <input
                       value={utr}
@@ -583,6 +694,9 @@ function PremiumContent() {
                       placeholder={t('e.g. 432198765432', 'जैसे: 432198765432')}
                       className="w-full bg-[#fffaf6] border border-orange-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-[#c2410c]"
                     />
+                    <p className="text-[10px] text-stone-400 mt-1">
+                      {t('Admin verifies UTR against UPI receipt before unlocking — zero auto-debit.', 'एडमिन UPI रसीद जांच कर तुरंत आपका प्लान चालू कर देगा।')}
+                    </p>
                   </div>
 
                   <button
@@ -592,7 +706,7 @@ function PremiumContent() {
                     className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3.5 rounded-2xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {submittingRequest && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {t("I've Paid — Activate Plan", 'भुगतान पूरा — प्लान सक्रिय करें')}
+                    {t("Submit UTR for Activation", 'UTR सबमिट कर प्लान चालू करें')}
                   </button>
                 </>
               ) : (
@@ -637,14 +751,33 @@ function PremiumContent() {
                 </div>
               )}
 
-              {checkout.plan === 'silver' && (
+              {trialMissingInfo && (
+                <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 text-xs text-[#7c2d12] space-y-2">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <Gift className="w-4 h-4 text-[#c2410c]" />
+                    {t(
+                      `Your profile is ${trialMissingInfo.pct}% complete. Reach 80% + photo to auto-unlock 7-Day Free Silver!`,
+                      `आपकी प्रोफ़ाइल ${trialMissingInfo.pct}% पूर्ण है। 80% + फोटो पूरा करते ही 7-दिन का Silver ट्रायल अपने-आप सक्रिय होगा!`
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => { setCheckout(null); router.push('/profile/edit') }}
+                    className="w-full bg-[#c2410c] text-white font-bold py-2 rounded-lg"
+                  >
+                    {t(`Add ${trialMissingInfo.missing.slice(0, 3).join(', ')} →`, 'प्रोफ़ाइल पूरी करें →')}
+                  </button>
+                </div>
+              )}
+
+              {checkout.plan === 'silver' && !trialUsed && (
                 <button
                   type="button"
                   onClick={() => logUpgradeRequest('trial', false)}
                   disabled={submittingRequest}
                   className="w-full text-center text-xs font-bold text-[#9a3412] hover:text-[#c2410c] py-1.5 transition-colors disabled:opacity-50"
                 >
-                  🎁 {t('Not sure yet? Request 7-Day Free Silver Trial →', 'पहले जांचना है? 7-दिन का मुफ्त ट्रायल मांगें →')}
+                  🎁 {t('Not sure yet? Unlock 7-Day Free Silver Trial →', 'पहले जांचना है? 7-दिन का मुफ्त Silver ट्रायल पाएं →')}
                 </button>
               )}
             </div>

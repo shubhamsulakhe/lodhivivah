@@ -8,8 +8,9 @@ import {
   Check, X, Crown, Users, Clock, AlertCircle,
   Search, Filter, Eye, MessageCircle, Phone,
   TrendingUp, RefreshCw, ChevronDown, Send,
-  UserCheck, UserX, Gift, Loader2, Bell
+  UserCheck, UserX, Gift, Loader2, Bell, Zap, IndianRupee, Activity, ShieldCheck
 } from 'lucide-react'
+import { getEffectivePlan } from '@/lib/subscriptions'
 import toast from 'react-hot-toast'
 
 const ADMIN_ID = process.env.NEXT_PUBLIC_ADMIN_USER_ID
@@ -58,8 +59,19 @@ export default function AdminPage() {
   const [planModal, setPlanModal]     = useState<any>(null)
   const [planMonths, setPlanMonths]   = useState(1)
   const [rejectReason, setRejectReason] = useState('')
+  const [workspaceTab, setWorkspaceTab] = useState<'profiles' | 'subscriptions'>('profiles')
+  const [subData, setSubData]         = useState<any>(null)
+  const [subLoading, setSubLoading]   = useState(false)
+  const [subActingId, setSubActingId] = useState<string | null>(null)
+  const [runningCron, setRunningCron] = useState(false)
 
-  useEffect(() => { checkAdmin() }, [])
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search)
+      if (p.get('tab') === 'subscriptions') setWorkspaceTab('subscriptions')
+    }
+    checkAdmin()
+  }, [])
 
   useEffect(() => {
     let result = profiles
@@ -103,12 +115,78 @@ export default function AdminPage() {
       approved:   all.filter(p => p.status === 'approved').length,
       incomplete: all.filter(p => p.status === 'incomplete').length,
       rejected:   all.filter(p => p.status === 'rejected').length,
-      premium:    all.filter(p => p.is_premium).length,
+      premium:    all.filter(p => getEffectivePlan(p).isPremium).length,
       male:       all.filter(p => p.gender === 'male').length,
       female:     all.filter(p => p.gender === 'female').length,
       avgScore:   Math.round(all.reduce((a,p) => a + (p.completeness||0), 0) / (all.length||1)),
     })
     setLoading(false)
+    loadSubscriptions()
+  }
+
+  async function loadSubscriptions() {
+    setSubLoading(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.access_token) return
+      const res = await fetch('/api/admin/subscriptions', {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      })
+      if (res.ok) {
+        const d = await res.json()
+        setSubData(d)
+      }
+    } catch {} finally {
+      setSubLoading(false)
+    }
+  }
+
+  async function runSubAction(payload: Record<string, any>) {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.access_token) throw new Error('Session expired')
+    const res = await fetch('/api/admin/subscriptions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(payload),
+    })
+    const d = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(d?.error || 'Action failed')
+    return d
+  }
+
+  async function handleRequestDecision(requestId: string, decision: 'approve' | 'reject') {
+    setSubActingId(requestId)
+    try {
+      await runSubAction({
+        action: decision === 'approve' ? 'approve_request' : 'reject_request',
+        requestId,
+      })
+      toast.success(decision === 'approve' ? 'Plan activated & user notified ✅' : 'Request rejected')
+      await loadAll()
+    } catch (e: any) {
+      toast.error(e.message)
+    } finally {
+      setSubActingId(null)
+    }
+  }
+
+  async function handleRunLifecycle() {
+    setRunningCron(true)
+    try {
+      const res = await runSubAction({ action: 'run_lifecycle' })
+      toast.success(
+        `Synced: ${res.expiredCount} expired, ${res.trialsGrantedCount} trials granted, ${res.expiringWarnedCount} expiry alerts, ${res.smartNudgesSent} smart nudges 🔔`,
+        { duration: 6000 }
+      )
+      await loadAll()
+    } catch (e: any) {
+      toast.error(e.message)
+    } finally {
+      setRunningCron(false)
+    }
   }
 
   async function approveProfile(profile: any) {
@@ -153,33 +231,27 @@ export default function AdminPage() {
   }
 
   async function giveTrial(profile: any) {
-    const until = new Date()
-    until.setDate(until.getDate() + 7)
-    await supabase.from('profiles').update({
-      plan: 'silver', is_premium: true,
-      premium_until: until.toISOString(),
-    }).eq('id', profile.id)
-
-    await Notifications.planUpgraded(profile.id, 'Silver 7-day Trial', 1)
-    toast.success(`7-day Silver trial given to ${profile.name} 🎁`)
-    loadAll()
-    setPlanModal(null)
-    setSelected(null)
+    try {
+      await runSubAction({ action: 'grant_trial', profileId: profile.id, plan: 'silver' })
+      toast.success(`7-day Silver trial given to ${profile.name} 🎁`)
+      loadAll()
+      setPlanModal(null)
+      setSelected(null)
+    } catch (e: any) {
+      toast.error(e.message || 'Failed to assign trial')
+    }
   }
 
   async function upgradePlan(profile: any, plan: 'silver'|'gold') {
-    const until = new Date()
-    until.setMonth(until.getMonth() + planMonths)
-    await supabase.from('profiles').update({
-      plan, is_premium: true,
-      premium_until: until.toISOString(),
-    }).eq('id', profile.id)
-
-    await Notifications.planUpgraded(profile.id, plan, planMonths)
-    toast.success(`${profile.name} upgraded to ${plan} for ${planMonths} month(s) ✅`)
-    loadAll()
-    setPlanModal(null)
-    setSelected(null)
+    try {
+      await runSubAction({ action: 'grant_plan', profileId: profile.id, plan, months: planMonths })
+      toast.success(`${profile.name} upgraded to ${plan} for ${planMonths} month(s) ✅`)
+      loadAll()
+      setPlanModal(null)
+      setSelected(null)
+    } catch (e: any) {
+      toast.error(e.message || 'Failed to upgrade plan')
+    }
   }
 
   function getWALink(phone: string, msg: string) {
@@ -211,6 +283,31 @@ export default function AdminPage() {
             <p className="text-stone-400 text-sm mt-0.5">Wedly · wedly.co.in</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex bg-white border border-orange-200 rounded-xl p-1">
+              <button
+                type="button"
+                onClick={() => setWorkspaceTab('profiles')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  workspaceTab === 'profiles' ? 'bg-[#c2410c] text-white' : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                👥 Profiles ({stats.total || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceTab('subscriptions')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                  workspaceTab === 'subscriptions' ? 'bg-[#c2410c] text-white' : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <span>💳 Subscriptions & UPI</span>
+                {(subData?.pendingRequests?.length || 0) > 0 && (
+                  <span className="bg-amber-400 text-[#431407] text-[10px] font-black px-1.5 py-0.5 rounded-full">
+                    {subData.pendingRequests.length}
+                  </span>
+                )}
+              </button>
+            </div>
             <button onClick={() => router.push('/admin/events')}
               className="flex items-center gap-2 text-sm text-orange-700 bg-orange-50 hover:bg-orange-100
                          font-semibold border border-orange-200 px-4 py-2 rounded-xl transition-all">
@@ -223,6 +320,191 @@ export default function AdminPage() {
             </button>
           </div>
         </div>
+
+        {workspaceTab === 'subscriptions' ? (
+          <div className="space-y-5">
+            {subData?.analytics && !subData.analytics.hasRequestsTable && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-xs text-amber-900 font-semibold">
+                ⚠️ Run <code className="font-mono bg-white px-1.5 py-0.5 rounded">supabase/migrations/20261231_subscriptions_automation.sql</code> in Supabase SQL Editor to enable the persistent UPI verification queue & activity logs.
+              </div>
+            )}
+
+            {/* Business Health & Activity KPIs */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {[
+                { label: 'Active Today', value: subData?.analytics?.activeToday ?? '—', sub: 'Last 24h logins', color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', icon: Activity },
+                { label: 'Active 7d', value: subData?.analytics?.active7d ?? '—', sub: 'Weekly retention', color: 'text-blue-700', bg: 'bg-blue-50 border-blue-200', icon: Users },
+                { label: 'Paid Plans', value: subData?.analytics?.activePaid ?? '—', sub: 'Silver / Gold paid', color: 'text-[#c2410c]', bg: 'bg-orange-50 border-orange-200', icon: Crown },
+                { label: 'Active Trials', value: subData?.analytics?.activeTrials ?? '—', sub: `${subData?.analytics?.milestoneReadyCount ?? 0} near 80%`, color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200', icon: Gift },
+                { label: 'Expired / Free', value: subData?.analytics?.expiredCount ?? '—', sub: `${subData?.analytics?.conversionRatePct ?? 0}% converted`, color: 'text-rose-700', bg: 'bg-rose-50 border-rose-200', icon: Clock },
+                { label: 'UPI Revenue', value: subData?.analytics ? `₹${subData.analytics.totalRevenueInr}` : '—', sub: 'Verified earnings', color: 'text-emerald-800', bg: 'bg-white border-emerald-300', icon: IndianRupee },
+              ].map(card => (
+                <div key={card.label} className={`${card.bg} border rounded-2xl p-4`}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wide">{card.label}</span>
+                    <card.icon className={`w-4 h-4 ${card.color}`} />
+                  </div>
+                  <div className={`text-2xl font-black ${card.color}`} style={{ fontFamily: 'Georgia,serif' }}>
+                    {card.value}
+                  </div>
+                  <p className="text-[11px] text-stone-500 mt-0.5">{card.sub}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Automation Control Strip */}
+            <div className="bg-gradient-to-r from-[#fff3e6] via-[#fffaf6] to-[#fef3c7] border border-orange-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-black text-[#431407] text-base flex items-center gap-2" style={{ fontFamily: 'Georgia,serif' }}>
+                  <Zap className="w-4 h-4 text-[#c2410c]" /> Automated Trial, Expiry & Smart Renewal Push
+                </h2>
+                <p className="text-xs text-stone-600 mt-1">
+                  Runs daily at 9:30 AM IST: auto-expires overdue plans, grants 7-day Silver trials at ≥80% + photo, sends 48h reminders, and nudges active Free users who have waiting interests (max once/7d).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRunLifecycle}
+                disabled={runningCron}
+                className="inline-flex items-center justify-center gap-2 bg-[#c2410c] hover:bg-[#9a3412] disabled:opacity-60 text-white text-xs font-bold px-5 py-3 rounded-xl shadow-sm flex-shrink-0"
+              >
+                {runningCron ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+                {runningCron ? 'Running Sync…' : 'Run Expiry & Nudges Now'}
+              </button>
+            </div>
+
+            {/* Pending UPI Verification Queue */}
+            <div className="bg-white rounded-2xl border border-orange-100 overflow-hidden">
+              <div className="px-5 py-4 border-b border-orange-100 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-[#431407] text-sm flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" /> Pending UPI QR & Upgrade Requests
+                  </h3>
+                  <p className="text-xs text-stone-400">Verify UTR credit in your PhonePe/GPay app before clicking Verify & Activate.</p>
+                </div>
+                {subLoading && <Loader2 className="w-4 h-4 animate-spin text-orange-500" />}
+              </div>
+
+              {!subData?.pendingRequests?.length ? (
+                <div className="p-8 text-center text-xs text-stone-400">
+                  No pending payment or trial verification requests right now.
+                </div>
+              ) : (
+                <div className="divide-y divide-orange-50">
+                  {subData.pendingRequests.map((reqRow: any) => (
+                    <div key={reqRow.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fffaf6]">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center font-bold text-[#c2410c] overflow-hidden flex-shrink-0">
+                          {reqRow.profile_photo ? (
+                            <img src={reqRow.profile_photo} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            reqRow.profile_name?.charAt(0) || '?'
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-[#431407]">{reqRow.profile_name}</span>
+                            <span className="text-[10px] font-bold bg-orange-100 text-[#9a3412] px-2 py-0.5 rounded-full uppercase">
+                              {reqRow.plan} · {reqRow.months}mo · ₹{reqRow.amount_inr}
+                            </span>
+                            {reqRow.utr && (
+                              <span className="text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                                UTR: {reqRow.utr}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-stone-500 mt-0.5">
+                            {reqRow.profile_phone ? `+91 ${reqRow.profile_phone}` : ''} · {reqRow.profile_city} · {new Date(reqRow.created_at).toLocaleString('en-IN')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <button
+                          type="button"
+                          disabled={subActingId === reqRow.id}
+                          onClick={() => handleRequestDecision(reqRow.id, 'approve')}
+                          className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl disabled:opacity-60"
+                        >
+                          {subActingId === reqRow.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                          Verify & Activate
+                        </button>
+                        <button
+                          type="button"
+                          disabled={subActingId === reqRow.id}
+                          onClick={() => handleRequestDecision(reqRow.id, 'reject')}
+                          className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-2 rounded-xl disabled:opacity-60"
+                        >
+                          <X className="w-3.5 h-3.5" /> Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Expiring Soon & Churned Trials Tracker */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl border border-orange-100 p-4">
+                <h3 className="font-bold text-[#431407] text-sm mb-3">⏳ Expiring Within 72 Hours ({subData?.expiringSoon?.length || 0})</h3>
+                {!subData?.expiringSoon?.length ? (
+                  <p className="text-xs text-stone-400">No active plans expiring in the next 3 days.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {subData.expiringSoon.map((u: any) => (
+                      <div key={u.id} className="flex items-center justify-between gap-2 text-xs bg-[#fffaf6] border border-orange-100 rounded-xl p-2.5">
+                        <div className="min-w-0">
+                          <p className="font-bold text-stone-800 truncate">{u.name} ({u.is_trial ? 'Trial' : u.plan})</p>
+                          <p className="text-stone-500">Ends {new Date(u.premium_until).toLocaleDateString('en-IN')}</p>
+                        </div>
+                        {u.phone && (
+                          <a
+                            href={getWALink(u.phone, WA_TEMPLATES[4].msg(u.name || 'Friend'))}
+                            target="_blank"
+                            className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-2.5 py-1 rounded-lg flex-shrink-0"
+                          >
+                            WhatsApp
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-orange-100 p-4">
+                <h3 className="font-bold text-[#431407] text-sm mb-3">📉 Expired Trials / Plans ({subData?.expiredUsers?.length || 0})</h3>
+                {!subData?.expiredUsers?.length ? (
+                  <p className="text-xs text-stone-400">No expired trials recorded yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {subData.expiredUsers.map((u: any) => (
+                      <div key={u.id} className="flex items-center justify-between gap-2 text-xs bg-[#fffaf6] border border-rose-100 rounded-xl p-2.5">
+                        <div className="min-w-0">
+                          <p className="font-bold text-stone-800 truncate">{u.name}</p>
+                          <p className="text-stone-500">
+                            Ended {new Date(u.premium_until).toLocaleDateString('en-IN')} · {u.city}
+                          </p>
+                        </div>
+                        {u.phone && (
+                          <a
+                            href={getWALink(u.phone, WA_TEMPLATES[4].msg(u.name || 'Friend'))}
+                            target="_blank"
+                            className="bg-orange-50 text-[#c2410c] border border-orange-200 font-bold px-2.5 py-1 rounded-lg flex-shrink-0"
+                          >
+                            Renewal WA
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+        <>
 
         {/* Stats grid */}
         <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-3 mb-6">
@@ -544,9 +826,13 @@ export default function AdminPage() {
                 </button>
                 {planModal.is_premium && (
                   <button onClick={async () => {
-                    await supabase.from('profiles').update({ plan:'free', is_premium:false, premium_until:null }).eq('id', planModal.id)
-                    toast.success('Plan reverted to free')
-                    loadAll(); setPlanModal(null)
+                    try {
+                      await runSubAction({ action: 'revert_free', profileId: planModal.id })
+                      toast.success('Plan reverted to free')
+                      loadAll(); setPlanModal(null)
+                    } catch (e: any) {
+                      toast.error(e.message || 'Failed to revert')
+                    }
                   }}
                     className="w-full py-3 text-sm text-red-500 hover:text-red-700 font-medium
                                border border-red-200 rounded-xl hover:bg-red-50 transition-colors">
@@ -556,6 +842,8 @@ export default function AdminPage() {
               </div>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

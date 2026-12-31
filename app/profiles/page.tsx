@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { Notifications } from '@/lib/notifications'
 import { computeMatchInsight } from '@/lib/matchScore'
+import { getEffectivePlan } from '@/lib/subscriptions'
 import { useLang } from '@/components/LanguageProvider'
 import { useOnlineUsers } from '@/components/PresenceProvider'
 import MatchCardDeck, { DeckMatchItem } from '@/components/MatchCardDeck'
@@ -110,9 +111,10 @@ export default function ProfilesPage() {
     const { data: prof } = await supabase
       .from('profiles').select('*').eq('user_id', user.id).maybeSingle()
     if (!prof) { router.push('/onboard'); return }
-    setMyProfile(prof)
+    const effective = getEffectivePlan(prof)
+    setMyProfile({ ...prof, plan: effective.plan, is_premium: effective.isPremium })
 
-    const plan = prof?.plan || 'free'
+    const plan = effective.plan
     const isGold = plan === 'gold'
     const isSilver = plan === 'silver' || isGold
     const showAllCommunities = isGold

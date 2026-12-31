@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { STATES, EDUCATION, OCCUPATION, GOTRA, INCOME, HEIGHTS } from '@/lib/utils'
 import { useLang } from '@/components/LanguageProvider'
+import { computeProfileCompleteness } from '@/lib/subscriptions'
 import toast from 'react-hot-toast'
 
 interface PhotoItem {
@@ -106,6 +107,7 @@ export default function ProfileEditPage() {
   async function handleSave() {
     setSaving(true)
     try {
+      const comp = computeProfileCompleteness({ ...profile, ...form, photo_url: form.photo_url || profile?.photo_url })
       const { error } = await supabase.from('profiles').update({
         name: form.name,
         gender: form.gender,
@@ -130,9 +132,29 @@ export default function ProfileEditPage() {
         city: form.city,
         state: form.state,
         district: form.district,
+        completeness: comp.pct,
       }).eq('id', profile.id)
       if (error) throw error
-      toast.success(t('Profile updated!', 'प्रोफाइल अपडेट हो गई!'))
+
+      // Sync subscription milestone (auto-unlocks 7-day Silver trial if approved & >=80% + photo)
+      let trialMessage = ''
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (session?.access_token) {
+          const syncRes = await fetch('/api/subscriptions/sync', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          })
+          if (syncRes.ok) {
+            const syncData = await syncRes.json()
+            if (syncData.trialGranted) {
+              trialMessage = t('🎁 7-Day Free Silver Unlocked!', '🎁 7-दिन का मुफ्त Silver ट्रायल सक्रिय!')
+            }
+          }
+        }
+      } catch {}
+
+      toast.success(trialMessage || t('Profile updated!', 'प्रोफाइल अपडेट हो गई!'))
       router.push('/dashboard')
     } catch (e: any) {
       toast.error(e.message || t('Failed to save', 'सेव करने में समस्या आई'))
