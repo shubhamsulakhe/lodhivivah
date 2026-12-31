@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import QRCode from 'qrcode'
 import { readRuntimeEnv, verifyUser } from '@/lib/supabase/admin'
 import { getPlanAmountInr, isBillingMonths, isPaidPlan, WEDLY_WHATSAPP_NUMBER } from '@/lib/pricing'
-import { buildUpiDeepLink } from '@/lib/subscriptions'
+import { buildUpiDeepLink, generateUpiOrderRef } from '@/lib/subscriptions'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,8 +69,9 @@ export async function POST(req: NextRequest) {
     }
 
     let qrDataUrl: string | null = null
+    const orderRef = generateUpiOrderRef()
     const upiDeepLink = upiId
-      ? buildUpiDeepLink({ upiId, amountInr, plan, months })
+      ? buildUpiDeepLink({ upiId, amountInr, plan, months, orderRef })
       : null
 
     if (upiDeepLink) {
@@ -90,6 +91,7 @@ export async function POST(req: NextRequest) {
       amountInr,
       plan,
       months,
+      orderRef,
       upiId,
       upiDeepLink,
       qrDataUrl,

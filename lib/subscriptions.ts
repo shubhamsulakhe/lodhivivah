@@ -1,10 +1,12 @@
 export const MILESTONE_TRIAL_DAYS = 7
 export const MILESTONE_MIN_COMPLETENESS = 80
+export const PROVISIONAL_HOURS = 24
 
 export interface EffectivePlanState {
   plan: 'free' | 'silver' | 'gold'
   isPremium: boolean
   isTrial: boolean
+  isProvisional: boolean
   isExpired: boolean
   expiresAt: string | null
   daysLeft: number | null
@@ -41,7 +43,16 @@ export function computeProfileCompleteness(
 
 export function getEffectivePlan(profile: Record<string, any> | null | undefined): EffectivePlanState {
   if (!profile) {
-    return { plan: 'free', isPremium: false, isTrial: false, isExpired: false, expiresAt: null, daysLeft: null, hoursLeft: null }
+    return {
+      plan: 'free',
+      isPremium: false,
+      isTrial: false,
+      isProvisional: false,
+      isExpired: false,
+      expiresAt: null,
+      daysLeft: null,
+      hoursLeft: null,
+    }
   }
 
   const rawPlan = profile.plan === 'silver' || profile.plan === 'gold' ? profile.plan : 'free'
@@ -55,6 +66,7 @@ export function getEffectivePlan(profile: Record<string, any> | null | undefined
       plan: 'free',
       isPremium: false,
       isTrial: false,
+      isProvisional: false,
       isExpired: Boolean(expMs && expMs <= nowMs),
       expiresAt,
       daysLeft: 0,
@@ -65,11 +77,17 @@ export function getEffectivePlan(profile: Record<string, any> | null | undefined
   const msLeft = expMs ? Math.max(0, expMs - nowMs) : null
   const daysLeft = msLeft !== null ? Math.ceil(msLeft / (1000 * 60 * 60 * 24)) : null
   const hoursLeft = msLeft !== null ? Math.ceil(msLeft / (1000 * 60 * 60)) : null
+  const isProvisional =
+    !profile.is_trial &&
+    hoursLeft !== null &&
+    hoursLeft <= PROVISIONAL_HOURS + 1 &&
+    Boolean(profile.provisional_used_at)
 
   return {
     plan: rawPlan,
     isPremium: true,
     isTrial: Boolean(profile.is_trial),
+    isProvisional,
     isExpired: false,
     expiresAt,
     daysLeft,
@@ -77,12 +95,19 @@ export function getEffectivePlan(profile: Record<string, any> | null | undefined
   }
 }
 
+export function generateUpiOrderRef(): string {
+  const code = Math.floor(1000 + Math.random() * 9000)
+  return `WD-${code}`
+}
+
 export function buildUpiDeepLink(params: {
   upiId: string
   amountInr: number
   plan: string
   months: number
+  orderRef?: string
 }): string {
-  const note = `Wedly ${params.plan.toUpperCase()} ${params.months}mo`
+  const refPart = params.orderRef ? ` ${params.orderRef}` : ''
+  const note = `Wedly ${params.plan.toUpperCase()} ${params.months}mo${refPart}`
   return `upi://pay?pa=${encodeURIComponent(params.upiId)}&pn=${encodeURIComponent('Wedly')}&am=${params.amountInr}&cu=INR&tn=${encodeURIComponent(note)}`
 }

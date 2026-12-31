@@ -1,11 +1,12 @@
 -- ============================================================
--- Wedly Subscription Automation, Trials, UPI QR Queue & Retention Tracking
+-- Wedly Subscription Automation, Trials, Provisional UPI Queue & Analytics
 -- Safe to execute multiple times (idempotent)
 -- ============================================================
 
--- 1. Extend profiles with trial/activity/reminder lifecycle columns
+-- 1. Extend profiles with trial, provisional lock, activity & smart notification dedup
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS trial_used_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS provisional_used_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS is_trial BOOLEAN DEFAULT false,
   ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS sub_notif_stage TEXT,
@@ -20,12 +21,24 @@ CREATE TABLE IF NOT EXISTS public.payment_requests (
   months       INTEGER NOT NULL DEFAULT 1,
   amount_inr   INTEGER NOT NULL DEFAULT 0,
   request_type TEXT NOT NULL DEFAULT 'upi' CHECK (request_type IN ('upi', 'trial', 'razorpay', 'admin')),
+  order_ref    TEXT DEFAULT '',
   utr          TEXT DEFAULT '',
-  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  status       TEXT NOT NULL DEFAULT 'pending',
   admin_note   TEXT DEFAULT '',
   reviewed_at  TIMESTAMPTZ,
   created_at   TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Safely support upgrading an existing constraint from an earlier draft
+ALTER TABLE public.payment_requests
+  ADD COLUMN IF NOT EXISTS order_ref TEXT DEFAULT '';
+
+ALTER TABLE public.payment_requests
+  DROP CONSTRAINT IF EXISTS payment_requests_status_check;
+
+ALTER TABLE public.payment_requests
+  ADD CONSTRAINT payment_requests_status_check
+  CHECK (status IN ('pending', 'provisional', 'approved', 'rejected', 'revoked'));
 
 CREATE INDEX IF NOT EXISTS idx_payment_requests_status
   ON public.payment_requests(status, created_at DESC);

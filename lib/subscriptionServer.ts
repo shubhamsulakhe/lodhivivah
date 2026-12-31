@@ -1,6 +1,7 @@
 import * as webpush from 'web-push'
 import { SupabaseClient } from '@supabase/supabase-js'
-import { getSupabaseAdmin, readRuntimeEnv } from '@/lib/supabase/admin'
+import { readRuntimeEnv } from '@/lib/supabase/admin'
+import { getSupabaseAdmin } from '@/lib/supabase/admin'
 import { callFreeLlm } from '@/lib/wedlyAi'
 import {
   computeProfileCompleteness,
@@ -16,7 +17,6 @@ export async function safeUpdateProfile(
 ) {
   const res = await admin.from('profiles').update(fullFields).eq('id', profileId)
   if (!res.error) return res
-  // If optional automation columns have not yet been migrated, fall back to core schema columns cleanly
   if (Object.keys(coreFallbackFields).length > 0) {
     return await admin.from('profiles').update(coreFallbackFields).eq('id', profileId)
   }
@@ -97,7 +97,7 @@ export async function dispatchAdminAlert(
   type: string,
   title: string,
   body: string,
-  link = '/admin'
+  link = '/admin?tab=subscriptions'
 ) {
   const adminUserId = readRuntimeEnv('NEXT_PUBLIC_ADMIN_USER_ID') || process.env.NEXT_PUBLIC_ADMIN_USER_ID
   if (!adminUserId) return
@@ -115,6 +115,29 @@ export async function dispatchAdminAlert(
     .then(() => undefined, () => undefined)
 
   await sendPushNotification(admin, { userId: adminUserId }, title, body, link, 'wedly-admin')
+}
+
+async function getSmartStakeContext(admin: SupabaseClient, prof: any) {
+  const oppositeGender = prof.gender === 'male' ? 'female' : 'male'
+  const [{ count: pendingRecv }, { count: cityMatches }] = await Promise.all([
+    admin
+      .from('interests')
+      .select('id', { count: 'exact', head: true })
+      .eq('receiver_id', prof.id)
+      .eq('status', 'pending'),
+    prof.city
+      ? admin
+          .from('profiles')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'approved')
+          .eq('gender', oppositeGender)
+          .ilike('city', `%${String(prof.city).trim()}%`)
+      : Promise.resolve({ count: 0 }),
+  ])
+  return {
+    pendingRecv: pendingRecv || 0,
+    cityMatches: cityMatches || 0,
+  }
 }
 
 export async function grantMilestoneTrial(admin: SupabaseClient, prof: any) {
@@ -151,6 +174,7 @@ export async function grantMilestoneTrial(admin: SupabaseClient, prof: any) {
       months: 1,
       amount_inr: 0,
       request_type: 'trial',
+      order_ref: 'MILESTONE-80',
       utr: 'AUTO_MILESTONE_80',
       status: 'approved',
       admin_note: 'Auto-granted on 80%+ profile completion',
@@ -158,12 +182,19 @@ export async function grantMilestoneTrial(admin: SupabaseClient, prof: any) {
     })
     .then(() => undefined, () => undefined)
 
+  const ctx = await getSmartStakeContext(admin, prof)
+  const firstName = String(prof.name || '').split(' ')[0] || 'Namaste'
+  const extraHint =
+    ctx.cityMatches > 0
+      ? `${prof.city} में ${ctx.cityMatches} और आपके समाज में सभी प्रोफ़ाइल व संपर्क नंबर अनलॉक हैं!`
+      : `7 दिन तक असीमित प्रोफ़ाइल व संपर्क नंबर अनलॉक हैं!`
+
   await dispatchUserAlert(
     admin,
     prof.id,
     'plan_upgraded',
-    `🎁 7-Day Free Silver Unlocked!`,
-    `${prof.name || 'Namaste'} जी, आपकी प्रोफ़ाइल 80%+ पूर्ण हो गई — 7 दिन तक असीमित प्रोफ़ाइल व संपर्क नंबर देखें!`,
+    `🎁 7-Day Free Silver Unlocked, ${firstName}!`,
+    `${firstName} जी, आपकी प्रोफ़ाइल 80%+ पूर्ण हो गई — ${extraHint}`,
     '/profiles',
     'wedly-trial-start'
   )
@@ -192,19 +223,26 @@ export async function expireOverdueProfile(admin: SupabaseClient, prof: any) {
   )
 
   if (prof.sub_notif_stage !== 'expired') {
-    const title = wasTrial ? '⌛ Your 7-Day Silver Trial Ended' : '⌛ Premium Plan Expired'
-    const body = wasTrial
-      ? 'आपका 7-दिन का मुफ्त ट्रायल समाप्त हो गया है। संपर्क नंबर व असीमित रिश्ते देखने के लिए ₹199 से प्लान लें!'
-      : 'आपकी प्रीमियम अवधि समाप्त हो गई है — अभी ₹199 से रिचार्ज कर संपर्क जारी रखें।'
-    await dispatchUserAlert(admin, prof.id, 'complete_profile', title, body, '/premium', 'wedly-plan-expired')
+    const firstName = String(prof.name || '').split(' ')[0] || ''
+    const ctx = await getSmartStakeContext(admin, prof)
+    const fallbackTitle = wasTrial ? '⌛ 7-Day Free Trial Complete' : '⌛ Premium Plan Ended'
+    let body =
+      ctx.pendingRecv > 0
+        ? `${firstName} जी, आपके पास ${ctx.pendingRecv} रिश्ता प्रस्ताव प्रतीक्षा में हैं — सिर्फ ₹199 में संपर्क नंबर अनलॉक रखें।`
+        : `${firstName ? `${firstName} जी, ` : ''}आपकी प्रीमियम अवधि समाप्त हो गई है। ₹199 में कभी भी पुनः सक्रिय करें।`
+
+    const aiCopy = await callFreeLlm({
+      systemPrompt:
+        'Write 1 warm, action-oriented Hinglish/Hindi notification (max 20 words) letting an Indian matrimony user know their trial/plan ended while keeping it personal and helpful (never pushy).',
+      userPrompt: `FirstName=${firstName}, WasTrial=${wasTrial}, City=${prof.city || ''}, PendingInterests=${ctx.pendingRecv}, CityMatches=${ctx.cityMatches}`,
+      maxTokens: 70,
+    })
+    if (aiCopy) body = aiCopy.replace(/^["']|["']$/g, '').slice(0, 150)
+
+    await dispatchUserAlert(admin, prof.id, 'complete_profile', fallbackTitle, body, '/premium', 'wedly-plan-expired')
   }
 }
 
-/**
- * Called on dashboard/profile load for a signed-in user:
- * updates activity heartbeat, auto-expires overdue plans, sends 48h pre-expiry alert,
- * and auto-grants 1-time 7-day Silver trial when approved & >=80% complete + photo.
- */
 export async function syncSingleProfileLifecycle(userId: string) {
   const admin = getSupabaseAdmin()
   const { data: prof } = await admin.from('profiles').select('*').eq('user_id', userId).maybeSingle()
@@ -219,7 +257,6 @@ export async function syncSingleProfileLifecycle(userId: string) {
   let updatedPremium = Boolean(prof.is_premium)
   let updatedUntil: string | null = prof.premium_until || null
 
-  // 1. Throttled activity heartbeat (> 30 min gap)
   const lastActiveMs = prof.last_active_at ? new Date(prof.last_active_at).getTime() : 0
   if (nowMs - lastActiveMs > 30 * 60 * 1000) {
     safeUpdateProfile(
@@ -232,15 +269,12 @@ export async function syncSingleProfileLifecycle(userId: string) {
 
   const expMs = prof.premium_until ? new Date(prof.premium_until).getTime() : null
 
-  // 2. Auto-expire overdue plan / trial
   if (prof.is_premium && expMs && expMs <= nowMs) {
     await expireOverdueProfile(admin, prof)
     expiredNow = true
     updatedPlan = 'free'
     updatedPremium = false
-  }
-  // 3. One-time 48h pre-expiry gentle reminder
-  else if (
+  } else if (
     prof.is_premium &&
     expMs &&
     expMs > nowMs &&
@@ -248,25 +282,27 @@ export async function syncSingleProfileLifecycle(userId: string) {
     prof.sub_notif_stage !== 'expiring_48h'
   ) {
     const hours = Math.max(1, Math.ceil((expMs - nowMs) / (1000 * 60 * 60)))
+    const ctx = await getSmartStakeContext(admin, prof)
+    const firstName = String(prof.name || '').split(' ')[0] || 'Namaste'
     const timeLabel = hours > 24 ? `${Math.ceil(hours / 24)} दिन` : `${hours} घंटे`
-    await safeUpdateProfile(
-      admin,
-      prof.id,
-      { sub_notif_stage: 'expiring_48h', sub_notif_at: now.toISOString() },
-      {}
-    )
-    await dispatchUserAlert(
-      admin,
-      prof.id,
-      'complete_profile',
-      '⏳ Silver Access Ending Soon',
-      `आपका प्लान लगभग ${timeLabel} में समाप्त होगा — संपर्क नंबर अनलॉक रखने के लिए Silver चुनें।`,
-      '/premium',
-      'wedly-expiring-48h'
-    )
-  }
-  // 4. Auto-grant 1-time 7-day Silver trial when approved + >=80% + photo
-  else if (
+
+    await safeUpdateProfile(admin, prof.id, { sub_notif_stage: 'expiring_48h', sub_notif_at: now.toISOString() }, {})
+
+    let body =
+      ctx.pendingRecv > 0
+        ? `${firstName} जी, आपके ${ctx.pendingRecv} प्रस्ताव प्रतीक्षा में हैं और प्लान ${timeLabel} में समाप्त होगा — नंबर अनलॉक रखने के लिए Silver चुनें।`
+        : `${firstName} जी, आपका प्लान ${timeLabel} में समाप्त होगा${ctx.cityMatches > 0 ? ` (${prof.city} में ${ctx.cityMatches} रिश्ते सक्रिय हैं)` : ''} — ₹199 से जारी रखें।`
+
+    const aiCopy = await callFreeLlm({
+      systemPrompt:
+        'Write 1 warm Hinglish/Hindi notification (max 20 words) reminding an Indian matrimony user their trial/plan ends soon with real match stakes.',
+      userPrompt: `Name=${firstName}, EndsIn=${timeLabel}, City=${prof.city || ''}, CityMatches=${ctx.cityMatches}, PendingInterests=${ctx.pendingRecv}`,
+      maxTokens: 70,
+    })
+    if (aiCopy) body = aiCopy.replace(/^["']|["']$/g, '').slice(0, 150)
+
+    await dispatchUserAlert(admin, prof.id, 'complete_profile', `⏳ Plan Ending in ${timeLabel}`, body, '/premium', 'wedly-expiring-48h')
+  } else if (
     prof.status === 'approved' &&
     !prof.is_premium &&
     !prof.trial_used_at &&
@@ -287,6 +323,7 @@ export async function syncSingleProfileLifecycle(userId: string) {
     isTrial: trialGranted ? true : expiredNow ? false : Boolean(prof.is_trial),
     expiresAt: updatedUntil,
     trialUsed: Boolean(prof.trial_used_at || trialGranted),
+    provisionalUsed: Boolean(prof.provisional_used_at),
     pct: comp.pct,
     hasPhoto: comp.hasPhoto,
     missing: comp.missingEn,
@@ -295,13 +332,6 @@ export async function syncSingleProfileLifecycle(userId: string) {
   }
 }
 
-/**
- * Batch automation executed daily via Vercel Cron or on-demand from Admin Panel:
- * 1) Expires overdue trials & paid plans
- * 2) Sends single 48h pre-expiry alerts
- * 3) Auto-grants milestone 7-day Silver trials to newly eligible 80%+ approved users
- * 4) Sends frequency-capped (max 1 per 7 days) smart renewal nudges to active free users with pending interests
- */
 export async function runBatchSubscriptionLifecycle() {
   const admin = getSupabaseAdmin()
   const now = new Date()
@@ -335,22 +365,23 @@ export async function runBatchSubscriptionLifecycle() {
       prof.sub_notif_stage !== 'expiring_48h'
     ) {
       const hours = Math.max(1, Math.ceil((expMs - nowMs) / (1000 * 60 * 60)))
-      const label = hours > 24 ? `${Math.ceil(hours / 24)} days` : `${hours}h`
-      await safeUpdateProfile(
-        admin,
-        prof.id,
-        { sub_notif_stage: 'expiring_48h', sub_notif_at: now.toISOString() },
-        {}
-      )
-      await dispatchUserAlert(
-        admin,
-        prof.id,
-        'complete_profile',
-        `⏳ Plan Expiring in ${label}`,
-        `Keep viewing contacts & unlimited matches smoothly — renew anytime for ₹199.`,
-        '/premium',
-        'wedly-expiring-48h'
-      )
+      const label = hours > 24 ? `${Math.ceil(hours / 24)}d` : `${hours}h`
+      const ctx = await getSmartStakeContext(admin, prof)
+      const firstName = String(prof.name || '').split(' ')[0] || 'Namaste'
+      let body =
+        ctx.pendingRecv > 0
+          ? `${firstName} जी, ${ctx.pendingRecv} रिश्ते प्रतीक्षा में हैं और आपका प्लान ${label} में समाप्त होगा — संपर्क जारी रखें!`
+          : `${firstName} जी, आपका प्लान ${label} में समाप्त होगा — अभी ₹199 में समय बढ़ाएं।`
+
+      const aiCopy = await callFreeLlm({
+        systemPrompt: 'Write 1 short Hinglish/Hindi push reminder (max 18 words) about plan ending soon using real pending count/city.',
+        userPrompt: `Name=${firstName}, Ends=${label}, City=${prof.city || ''}, Pending=${ctx.pendingRecv}, Matches=${ctx.cityMatches}`,
+        maxTokens: 65,
+      })
+      if (aiCopy) body = aiCopy.replace(/^["']|["']$/g, '').slice(0, 145)
+
+      await safeUpdateProfile(admin, prof.id, { sub_notif_stage: 'expiring_48h', sub_notif_at: now.toISOString() }, {})
+      await dispatchUserAlert(admin, prof.id, 'complete_profile', `⏳ Plan Expiring (${label} left)`, body, '/premium', 'wedly-expiring-48h')
       expiringWarnedCount++
       continue
     }
@@ -369,41 +400,35 @@ export async function runBatchSubscriptionLifecycle() {
       continue
     }
 
-    // Frequency-capped smart behavioral nudge (max 15 per batch, cooldown >= 7 days)
     if (smartNudgesSent < 15 && prof.status === 'approved' && !prof.is_premium) {
       const lastNotifMs = prof.sub_notif_at ? new Date(prof.sub_notif_at).getTime() : 0
       if (nowMs - lastNotifMs < 7 * 24 * 60 * 60 * 1000) continue
 
-      const { count: pendingRecv } = await admin
-        .from('interests')
-        .select('id', { count: 'exact', head: true })
-        .eq('receiver_id', prof.id)
-        .eq('status', 'pending')
-
-      if ((pendingRecv || 0) > 0) {
+      const ctx = await getSmartStakeContext(admin, prof)
+      if (ctx.pendingRecv > 0 || ctx.cityMatches >= 3) {
         const firstName = String(prof.name || '').split(' ')[0] || 'Namaste'
-        let msg = `${firstName} जी, आपके पास ${pendingRecv} परिवार का रिश्ता प्रतीक्षा में है — Silver प्लान से सीधे संपर्क देखें!`
+        let title = ctx.pendingRecv > 0 ? `💝 ${ctx.pendingRecv} Family Interest Waiting` : `✨ ${ctx.cityMatches} Matches in ${prof.city}`
+        let msg =
+          ctx.pendingRecv > 0
+            ? `${firstName} जी, आपके पास ${ctx.pendingRecv} परिवार का प्रस्ताव है — Silver से सीधे कॉल व नंबर देखें!`
+            : `${firstName} जी, ${prof.city} में ${ctx.cityMatches} सत्यापित रिश्ते सक्रिय हैं — अपनी प्रोफ़ाइल देखें!`
+
         const aiCopy = await callFreeLlm({
           systemPrompt:
-            'Write 1 warm Hinglish/Hindi push notification body (under 18 words) telling a matrimony user they have pending family interests waiting and Silver plan unlocks direct contacts. No emojis spam, warm family tone.',
-          userPrompt: `Name: ${firstName}, Pending interests: ${pendingRecv}, Had expired trial before: ${Boolean(prof.trial_used_at)}`,
+            'Write 1 warm Hinglish/Hindi push notification body (under 18 words) notifying a matrimony member of real pending interests or matching profiles in their city.',
+          userPrompt: `Name=${firstName}, PendingInterests=${ctx.pendingRecv}, CityMatches=${ctx.cityMatches}, City=${prof.city || ''}`,
           maxTokens: 70,
         })
-        if (aiCopy) msg = aiCopy.replace(/^["']|["']$/g, '').slice(0, 140)
+        if (aiCopy) msg = aiCopy.replace(/^["']|["']$/g, '').slice(0, 145)
 
-        await safeUpdateProfile(
-          admin,
-          prof.id,
-          { sub_notif_stage: 'nudge_sent', sub_notif_at: now.toISOString() },
-          {}
-        )
+        await safeUpdateProfile(admin, prof.id, { sub_notif_stage: 'nudge_sent', sub_notif_at: now.toISOString() }, {})
         await dispatchUserAlert(
           admin,
           prof.id,
           'complete_profile',
-          `💝 ${pendingRecv} Interest${(pendingRecv || 0) > 1 ? 's' : ''} Waiting`,
+          title,
           msg,
-          '/premium',
+          ctx.pendingRecv > 0 ? '/premium' : '/profiles',
           'wedly-smart-nudge'
         )
         smartNudgesSent++

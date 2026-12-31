@@ -17,21 +17,32 @@ async function handleSync(req: NextRequest) {
     }
 
     const admin = getSupabaseAdmin()
-    const { data: pendingReqs } = await admin
+    let pendingReqs: any[] = []
+    const resFull = await admin
       .from('payment_requests')
-      .select('id, plan, months, amount_inr, request_type, utr, status, created_at')
+      .select('id, plan, months, amount_inr, request_type, utr, order_ref, status, created_at')
       .eq('profile_id', state.profileId)
-      .eq('status', 'pending')
+      .in('status', ['pending', 'provisional'])
       .order('created_at', { ascending: false })
       .limit(3)
-      .then(
-        res => res,
-        () => ({ data: [] })
-      )
+
+    if (!resFull.error && resFull.data) {
+      pendingReqs = resFull.data
+    } else {
+      const resLegacy = await admin
+        .from('payment_requests')
+        .select('id, plan, months, amount_inr, request_type, utr, status, created_at')
+        .eq('profile_id', state.profileId)
+        .in('status', ['pending', 'provisional'])
+        .order('created_at', { ascending: false })
+        .limit(3)
+        .then(r => r, () => ({ data: [] }))
+      pendingReqs = resLegacy.data || []
+    }
 
     return NextResponse.json({
       ...state,
-      pendingRequests: pendingReqs || [],
+      pendingRequests: pendingReqs,
     })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Server error'
