@@ -5,6 +5,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Crown, X, ArrowRight } from 'lucide-react'
 import { useLang } from './LanguageProvider'
+import { PLAN_PRICING } from '@/lib/pricing'
 
 interface PremiumNudgeProps {
   type: 'contact' | 'community' | 'interest_limit' | 'photo' | 'voice_call' | 'profile_viewers'
@@ -20,8 +21,8 @@ const NUDGES = {
     hindi: 'संपर्क नंबर देखें',
     desc: 'Upgrade to Silver to view contact details of your matches.',
     descHi: 'अपने मैच का मोबाइल नंबर देखने के लिए Silver प्लान लें।',
-    cta: 'Get Silver — ₹199/mo',
-    ctaHi: 'Silver लें — ₹199/माह',
+    cta: `Get Silver — ₹${PLAN_PRICING.silver[1]}/mo`,
+    ctaHi: `Silver लें — ₹${PLAN_PRICING.silver[1]}/माह`,
     plan: 'silver',
     color: 'from-slate-50 to-slate-100 border-slate-300',
     btnColor: 'bg-slate-700 hover:bg-slate-800',
@@ -32,8 +33,8 @@ const NUDGES = {
     hindi: 'सभी समाज देखें',
     desc: 'Gold members can browse profiles from all 11+ communities across India.',
     descHi: 'Gold सदस्य भारत के सभी 11+ समाजों की प्रोफ़ाइल देख सकते हैं।',
-    cta: 'Get Gold — ₹399/mo',
-    ctaHi: 'Gold लें — ₹399/माह',
+    cta: `Get Gold — ₹${PLAN_PRICING.gold[1]}/mo`,
+    ctaHi: `Gold लें — ₹${PLAN_PRICING.gold[1]}/माह`,
     plan: 'gold',
     color: 'from-yellow-50 to-amber-50 border-yellow-300',
     btnColor: 'bg-yellow-600 hover:bg-yellow-700',
@@ -44,8 +45,8 @@ const NUDGES = {
     hindi: 'आज की सीमा पूरी हुई',
     desc: "You've sent 2 interests today. Upgrade to Silver for unlimited interests.",
     descHi: 'आज के 2 प्रस्ताव पूरे हो चुके हैं। असीमित प्रस्ताव के लिए Silver लें।',
-    cta: 'Unlimited Interests — ₹199/mo',
-    ctaHi: 'असीमित प्रस्ताव — ₹199/माह',
+    cta: `Unlimited Interests — ₹${PLAN_PRICING.silver[1]}/mo`,
+    ctaHi: `असीमित प्रस्ताव — ₹${PLAN_PRICING.silver[1]}/माह`,
     plan: 'silver',
     color: 'from-pink-50 to-rose-50 border-pink-300',
     btnColor: 'bg-pink-600 hover:bg-pink-700',
@@ -56,8 +57,8 @@ const NUDGES = {
     hindi: 'सभी फोटो साफ देखें',
     desc: 'Silver members see clear profile photos. Upgrade to connect better.',
     descHi: 'Silver सदस्य सभी 5 फोटो साफ देख सकते हैं।',
-    cta: 'See Photos — ₹199/mo',
-    ctaHi: 'फोटो देखें — ₹199/माह',
+    cta: `See Photos — ₹${PLAN_PRICING.silver[1]}/mo`,
+    ctaHi: `फोटो देखें — ₹${PLAN_PRICING.silver[1]}/माह`,
     plan: 'silver',
     color: 'from-orange-50 to-amber-50 border-orange-300',
     btnColor: 'bg-orange-600 hover:bg-orange-700',
@@ -68,8 +69,8 @@ const NUDGES = {
     hindi: 'सीधी वॉइस कॉल करें',
     desc: 'Gold members can make direct voice calls to their matches without sharing number.',
     descHi: 'Gold सदस्य बिना नंबर साझा किए सीधे वॉइस कॉल पर बात कर सकते हैं।',
-    cta: 'Enable Calls — ₹399/mo',
-    ctaHi: 'कॉल चालू करें — ₹399/माह',
+    cta: `Enable Calls — ₹${PLAN_PRICING.gold[1]}/mo`,
+    ctaHi: `कॉल चालू करें — ₹${PLAN_PRICING.gold[1]}/माह`,
     plan: 'gold',
     color: 'from-blue-50 to-indigo-50 border-blue-300',
     btnColor: 'bg-blue-600 hover:bg-blue-700',
@@ -80,8 +81,8 @@ const NUDGES = {
     hindi: 'जानें किसने प्रोफ़ाइल देखी',
     desc: "Gold members can see exactly who viewed their profile. Don't miss potential matches!",
     descHi: 'Gold सदस्य देख सकते हैं कि उनकी प्रोफ़ाइल किस-किस ने देखी।',
-    cta: 'See Viewers — ₹399/mo',
-    ctaHi: 'विजिटर्स देखें — ₹399/माह',
+    cta: `See Viewers — ₹${PLAN_PRICING.gold[1]}/mo`,
+    ctaHi: `विजिटर्स देखें — ₹${PLAN_PRICING.gold[1]}/माह`,
     plan: 'gold',
     color: 'from-purple-50 to-violet-50 border-purple-300',
     btnColor: 'bg-purple-600 hover:bg-purple-700',

@@ -11,6 +11,7 @@ import {
   UserCheck, UserX, Gift, Loader2, Bell
 } from 'lucide-react'
 import { getEffectivePlan } from '@/lib/subscriptions'
+import { PLAN_PRICING } from '@/lib/pricing'
 import AdminSubscriptionsTab from '@/components/AdminSubscriptionsTab'
 import toast from 'react-hot-toast'
 
@@ -41,8 +42,8 @@ const WA_TEMPLATES = [
   { id:2, label:'Profile approved',  msg:(n:string) => `नमस्ते ${n} जी! 🎉 आपकी Wedly profile approve हो गई है। अब आप profiles browse कर सकते हैं। wedly.co.in पर login करें। - Team Wedly` },
   { id:3, label:'Profile rejected',  msg:(n:string) => `नमस्ते ${n} जी। आपकी profile reject हुई। कृपया clear photo और सही जानकारी के साथ profile update करें। wedly.co.in - Team Wedly` },
   { id:4, label:'Complete profile',  msg:(n:string) => `नमस्ते ${n} जी! आपकी profile incomplete है। पूरी profile भरने से ज्यादा matches मिलेंगे। अभी complete करें: wedly.co.in - Team Wedly` },
-  { id:5, label:'Upgrade to Silver', msg:(n:string) => `नमस्ते ${n} जी! 💎 Silver plan (₹199/month) से unlimited contacts और profiles देखें। आज upgrade करें: wedly.co.in/premium - Team Wedly` },
-  { id:6, label:'Upgrade to Gold',   msg:(n:string) => `नमस्ते ${n} जी! 👑 Gold plan (₹399/month) से voice calls, all communities, और premium features पाएं। wedly.co.in/premium - Team Wedly` },
+  { id:5, label:'Upgrade to Silver', msg:(n:string) => `नमस्ते ${n} जी! 💎 Silver plan (₹${PLAN_PRICING.silver[1]}/month) से unlimited contacts और profiles देखें। आज upgrade करें: wedly.co.in/premium - Team Wedly` },
+  { id:6, label:'Upgrade to Gold',   msg:(n:string) => `नमस्ते ${n} जी! 👑 Gold plan (₹${PLAN_PRICING.gold[1]}/month) से voice calls, all communities, और premium features पाएं। wedly.co.in/premium - Team Wedly` },
 ]
 
 export default function AdminPage() {

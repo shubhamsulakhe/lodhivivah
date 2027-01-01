@@ -2,10 +2,11 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import Link from 'next/link'
 import { MessageCircle } from 'lucide-react'
+import { PLAN_PRICING } from '@/lib/pricing'
 
 const FAQS = [
   { q:'How do I register on Wedly?', a:'Click "Register Free" on the homepage. Fill your basic details — name, community, mobile number. Our team reviews your profile within 24 hours and then you can start browsing matches.' },
-  { q:'Is Wedly completely free?', a:'Registration, browsing profiles, and sending 2 interests per day is completely free. Silver (₹199/month) unlocks unlimited interests and contact details. Gold (₹399/month) adds voice calls and premium visibility.' },
+  { q:'Is Wedly completely free?', a:`Registration, browsing profiles, and sending 2 interests per day is completely free. Silver (₹${PLAN_PRICING.silver[1]}/month) unlocks unlimited interests and contact details. Gold (₹${PLAN_PRICING.gold[1]}/month) adds voice calls and premium visibility.` },
   { q:'How are profiles verified?', a:'Every profile is manually reviewed by our team before it goes live. We check that photos are real, details are genuine, and the profile represents a real person. Fake profiles are rejected immediately.' },
   { q:'How does the chat work?', a:'When you send an interest and the other person accepts it, a chat is automatically created. You can then message each other directly — no phone number needed until you both agree to share.' },
   { q:'What is the Gold plan voice call feature?', a:'Gold plan members can make voice calls directly through the Wedly platform without sharing personal phone numbers. Both users need to be on Gold plan to use this feature.' },

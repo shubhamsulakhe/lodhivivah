@@ -6,9 +6,12 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import { useLang } from '@/components/LanguageProvider'
 import {
+  ACTIVE_PROMO,
   BILLING_DISCOUNTS,
   BillingMonths,
   getPlanAmountInr,
+  getPlanDiscountPct,
+  getRegularPlanAmountInr,
   PaidPlanId,
   PLAN_PRICING,
   WEDLY_WHATSAPP_NUMBER,
@@ -386,10 +389,14 @@ function PremiumContent() {
 
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto pt-6 pb-6 sm:py-9 animate-fade-up">
-          <div className="inline-flex items-center gap-2 bg-orange-50 border border-orange-200
-                          px-4 py-1.5 rounded-full mb-4">
+          <div className="inline-flex items-center gap-2 bg-gradient-to-r from-[#fff3e6] to-[#ffe4e6] border border-orange-300
+                          px-4 py-1.5 rounded-full mb-4 shadow-sm">
             <Crown className="w-4 h-4 text-[#c2410c] fill-orange-400" />
-            <span className="text-xs font-bold text-[#9a3412]">{t('Simple & Transparent Plans', 'सरल और पारदर्शी प्लान')}</span>
+            <span className="text-xs font-extrabold text-[#9a3412]">
+              {ACTIVE_PROMO.active
+                ? `🎉 ${t(ACTIVE_PROMO.nameEn, ACTIVE_PROMO.nameHi)}`
+                : t('Simple & Transparent Plans', 'सरल और पारदर्शी प्लान')}
+            </span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-[#431407] leading-tight mb-3"
             style={{ fontFamily: 'Georgia,serif', letterSpacing: '-1px' }}>
@@ -415,7 +422,7 @@ function PremiumContent() {
                   key={m}
                   type="button"
                   onClick={() => setMonths(m)}
-                  className={`px-2.5 sm:px-5 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap
+                  className={`px-3 sm:px-5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex flex-col sm:flex-row items-center gap-0.5 sm:gap-1.5 whitespace-nowrap
                     ${active
                       ? 'bg-[#c2410c] text-white shadow-sm'
                       : 'text-stone-600 hover:text-[#7c2d12]'}`}
@@ -486,6 +493,8 @@ function PremiumContent() {
             const isFree = plan.id === 'free'
             const isActivePlan = currentPlan === plan.id
             const totalInr = isFree ? 0 : getPlanAmountInr(plan.id, months)
+            const regularInr = isFree ? 0 : getRegularPlanAmountInr(plan.id, months)
+            const discountPct = isFree ? 0 : getPlanDiscountPct(plan.id, months)
             const monthlyEquiv = isFree ? 0 : Math.round(totalInr / months)
 
             return (
@@ -502,6 +511,7 @@ function PremiumContent() {
                       ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white'
                       : 'bg-gradient-to-r from-[#c2410c] to-rose-600 text-white'}`}>
                     ✦ {t(plan.badge, plan.badgeHi)}
+                    {!isFree && discountPct > 0 ? ` · ${discountPct}% ${t('OFF', 'छूट')}` : ''}
                   </div>
                 )}
 
@@ -511,27 +521,40 @@ function PremiumContent() {
                       ${plan.dark ? 'text-orange-300' : 'text-[#c2410c]'}`}>
                       {plan.name} · {plan.hindi}
                     </span>
-                    {isActivePlan && (
+                    {isActivePlan ? (
                       <span className="text-[10px] font-bold bg-emerald-500 text-white px-2 py-0.5 rounded-full">
                         {t('Active ✓', 'सक्रिय ✓')}
                       </span>
-                    )}
+                    ) : !isFree && discountPct > 0 ? (
+                      <span className="text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        {discountPct}% {t('OFF', 'छूट')}
+                      </span>
+                    ) : null}
                   </div>
 
-                  <div className="flex items-end gap-1.5 mb-1">
+                  <div className="flex items-end gap-2 mb-1 flex-wrap">
                     <span className={`text-4xl font-black ${plan.dark ? 'text-white' : 'text-[#431407]'}`}
                       style={{ fontFamily: 'Georgia,serif' }}>
                       ₹{totalInr}
                     </span>
+                    {!isFree && regularInr > totalInr && (
+                      <span className="text-base line-through text-stone-400 font-semibold pb-1">
+                        ₹{regularInr}
+                      </span>
+                    )}
                     <span className={`text-sm pb-1 ${plan.dark ? 'text-orange-200/70' : 'text-stone-400'}`}>
                       {isFree
                         ? t('forever', 'हमेशा मुफ्त')
                         : t(`/ ${months} mo`, `/ ${months} माह`)}
                     </span>
                   </div>
-                  {!isFree && months > 1 ? (
+                  {!isFree ? (
                     <p className={`text-[11px] mb-5 ${plan.dark ? 'text-amber-300/85' : 'text-emerald-700 font-semibold'}`}>
-                      {t(`Only ₹${monthlyEquiv}/month · Save ₹${PLAN_PRICING[plan.id][1] * months - totalInr}`, `केवल ₹${monthlyEquiv}/माह · ₹${PLAN_PRICING[plan.id][1] * months - totalInr} बचत`)}
+                      {months > 1
+                        ? t(`Only ₹${monthlyEquiv}/mo · Save ₹${regularInr - totalInr}`, `केवल ₹${monthlyEquiv}/माह · ₹${regularInr - totalInr} बचत`)
+                        : regularInr > totalInr
+                          ? t(`New Year price · Save ₹${regularInr - totalInr}`, `नववर्ष ऑफर · ₹${regularInr - totalInr} की सीधी बचत`)
+                          : ''}
                     </p>
                   ) : (
                     <div className="mb-5" />

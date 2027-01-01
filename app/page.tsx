@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import { useLang } from '@/components/LanguageProvider'
 import { COMMUNITIES as BASE_COMMUNITIES } from '@/lib/communities'
+import { ACTIVE_PROMO, PLAN_PRICING, REGULAR_PLAN_PRICING } from '@/lib/pricing'
 import {
   Heart, MessageCircle, Shield, CalendarHeart, Download,
   ChevronRight, Check, Sparkles, ArrowRight, FileText, BellRing
@@ -694,6 +695,11 @@ export default function HomePage() {
       <section className="py-14 sm:py-16 px-4 sm:px-8 bg-[#fffaf6] border-y border-orange-100">
         <div className="max-w-4xl mx-auto">
           <div className="text-center mb-8">
+            {ACTIVE_PROMO.active && (
+              <div className="inline-flex items-center gap-1.5 bg-gradient-to-r from-[#fff3e6] to-[#ffe4e6] border border-orange-300 text-[#9a3412] text-xs font-extrabold px-3.5 py-1 rounded-full mb-3">
+                🎉 {t(ACTIVE_PROMO.nameEn, ACTIVE_PROMO.nameHi)}
+              </div>
+            )}
             <h2 className="text-2xl sm:text-3xl font-black text-[#431407]"
               style={{ fontFamily:'Georgia,serif' }}>
               {t('Start Free —', 'शुरुआत मुफ्त —')} <em style={{ fontStyle:'italic', fontWeight:300 }}>{t('Always.', 'हमेशा के लिए।')}</em>
@@ -702,21 +708,27 @@ export default function HomePage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
               {
-                name: 'Free', hindi: 'मुफ्त', price: '₹0', period: t('forever', 'हमेशा'),
+                name: 'Free', hindi: 'मुफ्त', price: '₹0', oldPrice: '', period: t('forever', 'हमेशा'),
                 features: lang === 'hi'
                   ? ['सत्यापित प्रोफाइल व 5 फोटो', 'गोत्र मिलान व PNG बायोडाटा कार्ड', 'समाज परिचय सम्मेलन पंजीयन', '2 प्रस्ताव / दिन व मैच चैट']
                   : ['Verified profile & 5 photos', 'Gotra check & PNG biodata card', 'Samaj Sammelan registration', '2 interests/day & match chat'],
                 highlight: false,
               },
               {
-                name: 'Silver', hindi: 'सिल्वर', price: '₹199', period: t('/month', '/माह'),
+                name: 'Silver', hindi: 'सिल्वर',
+                price: `₹${PLAN_PRICING.silver[1]}`,
+                oldPrice: ACTIVE_PROMO.active ? `₹${REGULAR_PLAN_PRICING.silver[1]}` : '',
+                period: t('/month', '/माह'),
                 features: lang === 'hi'
                   ? ['Free की सभी सुविधाएँ', 'अपने समाज की अनलिमिटेड प्रोफाइल', 'अनलिमिटेड प्रस्ताव व साफ HD फोटो', 'संपर्क नंबर देखें व प्राथमिकता']
                   : ['Everything in Free', 'Unlimited own Samaj profiles', 'Unlimited interests & HD photos', 'View contact numbers'],
                 highlight: true,
               },
               {
-                name: 'Gold', hindi: 'गोल्ड', price: '₹399', period: t('/month', '/माह'),
+                name: 'Gold', hindi: 'गोल्ड',
+                price: `₹${PLAN_PRICING.gold[1]}`,
+                oldPrice: ACTIVE_PROMO.active ? `₹${REGULAR_PLAN_PRICING.gold[1]}` : '',
+                period: t('/month', '/माह'),
                 features: lang === 'hi'
                   ? ['Silver की सभी सुविधाएँ', 'सभी 11+ समाजों की प्रोफाइल', 'ऐप से सीधी वॉइस कॉल 📞', 'प्रोफाइल विजिटर व गोल्ड बैज ✦']
                   : ['Everything in Silver', 'Browse ALL 11+ communities', 'Direct Voice Calls 📞', 'Profile viewers & Gold badge ✦'],
@@ -732,16 +744,19 @@ export default function HomePage() {
                       : 'bg-white border-orange-100'}`}>
                 {plan.highlight && (
                   <div className="inline-block bg-gradient-to-r from-[#c2410c] to-rose-600 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full mb-3">
-                    {t('✦ Most Popular', '✦ सबसे लोकप्रिय')}
+                    {ACTIVE_PROMO.active ? t('✦ Save Up to 80%', '✦ 80% तक बचत') : t('✦ Most Popular', '✦ सबसे लोकप्रिय')}
                   </div>
                 )}
                 <div className="text-xs font-bold mb-1 text-[#c2410c]">
                   {plan.name} · {plan.hindi}
                 </div>
-                <div className="font-black mb-4 text-[#431407]"
+                <div className="font-black mb-4 text-[#431407] flex items-baseline gap-2"
                   style={{ fontFamily:'Georgia,serif' }}>
                   <span className="text-3xl">{plan.price}</span>
-                  <span className="text-sm font-normal ml-1 text-stone-500">
+                  {plan.oldPrice && (
+                    <span className="text-sm line-through text-stone-400 font-semibold">{plan.oldPrice}</span>
+                  )}
+                  <span className="text-sm font-normal text-stone-500">
                     {plan.period}
                   </span>
                 </div>

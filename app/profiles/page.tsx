@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { getAge } from '@/lib/utils'
 import { UpgradeBar } from '@/components/PremiumNudge'
+import { PLAN_PRICING } from '@/lib/pricing'
 import toast from 'react-hot-toast'
 
 const COMMUNITIES = [
@@ -641,13 +642,13 @@ export default function ProfilesPage() {
                   <Link href="/premium?plan=silver"
                     className="inline-flex items-center justify-center gap-2 bg-[#c2410c] text-white
                                font-bold px-6 py-3 rounded-2xl transition-colors text-sm hover:bg-[#9a3412]">
-                    💎 Silver — ₹199/{t('mo', 'माह')}
+                    💎 Silver — ₹{PLAN_PRICING.silver[1]}/{t('mo', 'माह')}
                   </Link>
                   <Link href="/premium?plan=gold"
                     className="inline-flex items-center justify-center gap-2 bg-amber-100 hover:bg-amber-200
                                text-[#431407] border border-amber-300 font-bold px-6 py-3 rounded-2xl
                                transition-colors text-sm">
-                    <Crown className="w-4 h-4 text-amber-700" /> Gold — ₹399/{t('mo', 'माह')}
+                    <Crown className="w-4 h-4 text-amber-700" /> Gold — ₹{PLAN_PRICING.gold[1]}/{t('mo', 'माह')}
                   </Link>
                 </div>
               </div>

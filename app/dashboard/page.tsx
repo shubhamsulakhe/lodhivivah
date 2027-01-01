@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { Notifications } from '@/lib/notifications'
 import { computeProfileCompleteness, getEffectivePlan } from '@/lib/subscriptions'
+import { ACTIVE_PROMO, PLAN_PRICING } from '@/lib/pricing'
 import { computeMatchInsight } from '@/lib/matchScore'
 import { isPushSupported, hasActivePushSubscription, subscribeToPush, getPushErrorMessage } from '@/lib/pushClient'
 import { useLang } from '@/components/LanguageProvider'
@@ -977,7 +978,7 @@ function DashboardContent() {
                 <div className="space-y-1.5 text-[11px] text-[#7c2d12] font-medium mb-4">
                   <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {t('Direct contact numbers on match', 'मैच पर सीधा फोन नंबर')}</div>
                   <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {t('Unlimited match interests', 'असीमित प्रस्ताव भेजें')}</div>
-                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {t('Starts at ₹199/mo · 7-day trial', 'शुरुआत ₹199/माह · 7-दिन ट्रायल')}</div>
+                  <div className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> {t(`Starts at ₹${PLAN_PRICING.silver[1]}/mo${ACTIVE_PROMO.active ? ' · Up to 80% OFF' : ' · 7-day trial'}`, `शुरुआत ₹${PLAN_PRICING.silver[1]}/माह${ACTIVE_PROMO.active ? ' · 80% तक छूट' : ' · 7-दिन ट्रायल'}`)}</div>
                 </div>
                 <Link href="/premium"
                   className="flex items-center justify-center gap-2 bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-black px-4 py-3 rounded-xl transition-colors shadow-sm shadow-orange-200">

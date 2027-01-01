@@ -3,6 +3,7 @@ import { SupabaseClient } from '@supabase/supabase-js'
 import { readRuntimeEnv } from '@/lib/supabase/admin'
 import { getSupabaseAdmin } from '@/lib/supabase/admin'
 import { callFreeLlm } from '@/lib/wedlyAi'
+import { PLAN_PRICING } from '@/lib/pricing'
 import {
   computeProfileCompleteness,
   MILESTONE_MIN_COMPLETENESS,
@@ -228,8 +229,8 @@ export async function expireOverdueProfile(admin: SupabaseClient, prof: any) {
     const fallbackTitle = wasTrial ? '⌛ 7-Day Free Trial Complete' : '⌛ Premium Plan Ended'
     let body =
       ctx.pendingRecv > 0
-        ? `${firstName} जी, आपके पास ${ctx.pendingRecv} रिश्ता प्रस्ताव प्रतीक्षा में हैं — सिर्फ ₹199 में संपर्क नंबर अनलॉक रखें।`
-        : `${firstName ? `${firstName} जी, ` : ''}आपकी प्रीमियम अवधि समाप्त हो गई है। ₹199 में कभी भी पुनः सक्रिय करें।`
+        ? `${firstName} जी, आपके पास ${ctx.pendingRecv} रिश्ता प्रस्ताव प्रतीक्षा में हैं — सिर्फ ₹${PLAN_PRICING.silver[1]} में संपर्क नंबर अनलॉक रखें।`
+        : `${firstName ? `${firstName} जी, ` : ''}आपकी प्रीमियम अवधि समाप्त हो गई है। ₹${PLAN_PRICING.silver[1]} में कभी भी पुनः सक्रिय करें।`
 
     const aiCopy = await callFreeLlm({
       systemPrompt:
@@ -291,7 +292,7 @@ export async function syncSingleProfileLifecycle(userId: string) {
     let body =
       ctx.pendingRecv > 0
         ? `${firstName} जी, आपके ${ctx.pendingRecv} प्रस्ताव प्रतीक्षा में हैं और प्लान ${timeLabel} में समाप्त होगा — नंबर अनलॉक रखने के लिए Silver चुनें।`
-        : `${firstName} जी, आपका प्लान ${timeLabel} में समाप्त होगा${ctx.cityMatches > 0 ? ` (${prof.city} में ${ctx.cityMatches} रिश्ते सक्रिय हैं)` : ''} — ₹199 से जारी रखें।`
+        : `${firstName} जी, आपका प्लान ${timeLabel} में समाप्त होगा${ctx.cityMatches > 0 ? ` (${prof.city} में ${ctx.cityMatches} रिश्ते सक्रिय हैं)` : ''} — ₹${PLAN_PRICING.silver[1]} से जारी रखें।`
 
     const aiCopy = await callFreeLlm({
       systemPrompt:
@@ -371,7 +372,7 @@ export async function runBatchSubscriptionLifecycle() {
       let body =
         ctx.pendingRecv > 0
           ? `${firstName} जी, ${ctx.pendingRecv} रिश्ते प्रतीक्षा में हैं और आपका प्लान ${label} में समाप्त होगा — संपर्क जारी रखें!`
-          : `${firstName} जी, आपका प्लान ${label} में समाप्त होगा — अभी ₹199 में समय बढ़ाएं।`
+          : `${firstName} जी, आपका प्लान ${label} में समाप्त होगा — अभी ₹${PLAN_PRICING.silver[1]} में समय बढ़ाएं।`
 
       const aiCopy = await callFreeLlm({
         systemPrompt: 'Write 1 short Hinglish/Hindi push reminder (max 18 words) about plan ending soon using real pending count/city.',
