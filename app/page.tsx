@@ -226,14 +226,21 @@ export default function HomePage() {
                 )}
               </div>
 
-              <div className="mb-6 text-center lg:text-left">
-                <button
-                  type="button"
-                  onClick={() => window.dispatchEvent(new CustomEvent('wedly:open-ai', { detail: { mode: 'biodata' } }))}
+              <div className="mb-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-1.5">
+                <Link
+                  href="/kundli-milan"
                   className="text-xs font-bold text-[#c2410c] hover:underline inline-flex items-center gap-1"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  {t('Or paste WhatsApp biodata into AI assistant →', 'या AI सहायक में WhatsApp बायोडाटा पेस्ट करें →')}
+                  {t('Free 36-Gun Kundli & Gotra Check →', 'मुफ्त 36-गुण कुंडली व गोत्र मिलान →')}
+                </Link>
+                <span className="text-stone-300 hidden sm:inline">•</span>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('wedly:open-ai', { detail: { mode: 'biodata' } }))}
+                  className="text-xs font-bold text-stone-600 hover:text-[#c2410c] hover:underline inline-flex items-center gap-1"
+                >
+                  {t('Paste Bio to AI →', 'AI में बायोडाटा पेस्ट करें →')}
                 </button>
               </div>
 

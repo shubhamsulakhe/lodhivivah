@@ -34,6 +34,7 @@ export default function Footer() {
             <div className="flex flex-col gap-2.5">
               {[
                 { href:'/profiles',      label:'Browse Profiles',     hindi:'प्रोफ़ाइल देखें' },
+                { href:'/kundli-milan',  label:'36-Gun Kundli Milan', hindi:'कुंडली व गोत्र मिलान' },
                 { href:'/biodata-maker', label:'Free Biodata Maker',  hindi:'मुफ्त बायोडाटा कार्ड' },
                 { href:'/samaj',         label:'Samaj Directory',     hindi:'समाज डायरेक्टरी' },
                 { href:'/login?next=/onboard', label:'Register Free', hindi:'मुफ्त रजिस्टर' },

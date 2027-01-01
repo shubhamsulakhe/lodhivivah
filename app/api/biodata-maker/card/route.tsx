@@ -1,6 +1,10 @@
 import { NextRequest } from 'next/server'
 import { getCommunityLabel } from '@/lib/communities'
-import { buildBiodataCardImage, sanitizeAscii } from '@/lib/biodataCardRenderer'
+import {
+  BiodataCardTheme,
+  buildBiodataCardImage,
+  cleanCardText,
+} from '@/lib/biodataCardRenderer'
 import { cmToFeet, getAge } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
@@ -15,40 +19,42 @@ function validateSafeDataUri(raw?: unknown): string | null {
 }
 
 /**
- * Zero-login public PNG biodata card generator for viral WhatsApp sharing.
+ * Zero-login public PNG biodata card generator supporting Hindi + English & 3 themes.
  */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}))
-    const name = sanitizeAscii(body?.name, 'Wedly Candidate').slice(0, 48)
-    const samaj = sanitizeAscii(getCommunityLabel(body?.community || ''), 'Samaj Family')
+    const name = cleanCardText(body?.name, 'Wedly Candidate').slice(0, 48)
+    const samaj = cleanCardText(getCommunityLabel(body?.community || ''), 'Samaj Family')
 
     const age = body?.date_of_birth ? getAge(String(body.date_of_birth)) : null
-    const ageText = age && age >= 18 && age <= 70 ? `${age} yrs` : sanitizeAscii(body?.age, 'Eligible')
+    const ageText = age && age >= 18 && age <= 70 ? `${age} yrs` : cleanCardText(body?.age, 'Eligible')
     const heightNum = Number(body?.height_cm)
     const heightText =
       !isNaN(heightNum) && heightNum >= 120 && heightNum <= 220
         ? cmToFeet(heightNum)
-        : sanitizeAscii(body?.height_text, '')
+        : cleanCardText(body?.height_text, '')
     const subtitle = [samaj, ageText, heightText].filter(Boolean).join('  •  ')
 
-    const location = sanitizeAscii([body?.city, body?.state].filter(Boolean).join(', '), 'India')
+    const location = cleanCardText([body?.city, body?.state].filter(Boolean).join(', '), 'India')
     const avatarDataUri = validateSafeDataUri(body?.photoDataUri)
     const hideMobile = body?.hideMobile !== false
     const cleanPhone = String(body?.phone || '').replace(/\D/g, '').slice(0, 10)
+    const validThemes: BiodataCardTheme[] = ['saffron', 'royal_maroon', 'cream_gold']
+    const theme: BiodataCardTheme = validThemes.includes(body?.theme) ? body.theme : 'saffron'
 
     const rows = [
-      { label: 'Education', value: sanitizeAscii(body?.education).slice(0, 42) },
-      { label: 'Occupation', value: sanitizeAscii(body?.occupation).slice(0, 42) },
-      ...(body?.annual_income ? [{ label: 'Income', value: sanitizeAscii(body.annual_income).slice(0, 38) }] : []),
+      { label: 'Education', value: cleanCardText(body?.education).slice(0, 42) },
+      { label: 'Occupation', value: cleanCardText(body?.occupation).slice(0, 42) },
+      ...(body?.annual_income ? [{ label: 'Income', value: cleanCardText(body.annual_income).slice(0, 38) }] : []),
       { label: 'Location', value: location.slice(0, 42) },
-      { label: 'Gotra', value: sanitizeAscii(body?.gotra, 'Ask family').slice(0, 38) },
+      { label: 'Gotra', value: cleanCardText(body?.gotra, 'Ask family').slice(0, 38) },
       {
         label: !hideMobile && cleanPhone ? 'Contact' : 'Father',
         value:
           !hideMobile && cleanPhone
             ? `+91 ${cleanPhone}`
-            : sanitizeAscii(body?.father_name, 'Family Details Included').slice(0, 42),
+            : cleanCardText(body?.father_name, 'Family Details Included').slice(0, 42),
       },
     ]
 
@@ -66,6 +72,7 @@ export async function POST(req: NextRequest) {
       footerRight: 'wedly.co.in/biodata-maker',
       fileSlug,
       inline: Boolean(body?.inline),
+      theme,
     })
   } catch {
     return new Response('Failed to generate biodata card', { status: 500 })

@@ -1,10 +1,12 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { COMMUNITIES } from '@/lib/communities'
+import { COMMUNITIES, getCommunityLabel } from '@/lib/communities'
 import { parseBiodataText } from '@/lib/biodataParser'
 import { useLang } from '@/components/LanguageProvider'
 import { SITE_URL } from '@/lib/seoConfig'
+import { renderBiodataCanvasPng } from '@/lib/clientCardCanvas'
+import { cmToFeet, getAge } from '@/lib/utils'
 import {
   ArrowRight,
   Camera,
@@ -85,6 +87,7 @@ export default function BiodataMakerClient() {
     about_me: '',
   })
   const [hideMobile, setHideMobile] = useState(true)
+  const [theme, setTheme] = useState<'saffron' | 'royal_maroon' | 'cream_gold'>('saffron')
   const [photoDataUri, setPhotoDataUri] = useState<string | null>(null)
   const [generating, setGenerating] = useState(false)
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null)
@@ -139,19 +142,35 @@ export default function BiodataMakerClient() {
     }
     setGenerating(true)
     try {
-      const res = await fetch('/api/biodata-maker/card', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          photoDataUri,
-          hideMobile,
-          inline: !downloadAfter,
-        }),
-      })
-      if (!res.ok) throw new Error('Card error')
+      const samaj = getCommunityLabel(form.community || '') || 'Samaj Family'
+      const age = form.date_of_birth ? getAge(form.date_of_birth) : null
+      const ageText = age && age >= 18 && age <= 70 ? `${age} yrs` : form.age || 'Eligible'
+      const hNum = Number(form.height_cm)
+      const heightText = !isNaN(hNum) && hNum >= 120 && hNum <= 220 ? cmToFeet(hNum) : ''
+      const subtitle = [samaj, ageText, heightText].filter(Boolean).join('  •  ')
+      const cleanPhone = String(form.phone || '').replace(/\D/g, '').slice(0, 10)
+      const location = [form.city, form.state].filter(Boolean).join(', ') || 'India'
 
-      const blob = await res.blob()
+      const rows = [
+        { label: t('Education', 'शिक्षा'), value: form.education || '—' },
+        { label: t('Occupation', 'व्यवसाय'), value: form.occupation || '—' },
+        ...(form.annual_income ? [{ label: t('Income', 'आय'), value: form.annual_income }] : []),
+        { label: t('Location', 'निवास'), value: location },
+        { label: t('Gotra', 'गोत्र'), value: form.gotra || t('Ask family', 'परिवार से पूछें') },
+        {
+          label: !hideMobile && cleanPhone ? t('Contact', 'संपर्क') : t('Father', 'पिता'),
+          value: !hideMobile && cleanPhone ? `+91 ${cleanPhone}` : form.father_name || 'Verified Family',
+        },
+      ]
+
+      const blob = await renderBiodataCanvasPng({
+        name: form.name.trim(),
+        roleLabel: form.gender === 'female' ? 'BRIDE BIODATA' : 'GROOM BIODATA',
+        subtitle,
+        rows,
+        photoDataUri,
+        theme,
+      })
       const url = URL.createObjectURL(blob)
       setPreviewBlobUrl(prev => {
         if (prev) URL.revokeObjectURL(prev)
@@ -272,7 +291,7 @@ export default function BiodataMakerClient() {
           <div className="space-y-3.5">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <h2 className="text-sm font-extrabold text-[#431407]">
-                {t('Step 2: Quick Card Details (English/Hinglish prints best on PNG)', 'स्टेप 2: कार्ड विवरण जांचें')}
+                {t('Step 2: Quick Card Details (Hindi & English Supported)', 'स्टेप 2: कार्ड विवरण जांचें (हिंदी व अंग्रेजी दोनों)')}
               </h2>
               <label className="inline-flex items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-[#9a3412] border border-orange-200 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">
                 <Camera className="w-3.5 h-3.5" />
@@ -471,6 +490,32 @@ export default function BiodataMakerClient() {
               </button>
             </div>
 
+            {/* 3 Designer Card Themes */}
+            <div className="flex items-center gap-1.5 mb-3">
+              {[
+                { id: 'saffron' as const, label: t('Saffron', 'केसरिया'), dot: 'bg-[#c2410c]' },
+                { id: 'royal_maroon' as const, label: t('Maroon', 'शाही मैरून'), dot: 'bg-[#881337]' },
+                { id: 'cream_gold' as const, label: t('Gold', 'स्वर्ण'), dot: 'bg-[#b45309]' },
+              ].map(th => (
+                <button
+                  key={th.id}
+                  type="button"
+                  onClick={() => {
+                    setTheme(th.id)
+                    setPreviewBlobUrl(null)
+                  }}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-bold border transition-all ${
+                    theme === th.id
+                      ? 'bg-[#431407] text-white border-[#431407]'
+                      : 'bg-[#fffaf6] text-stone-600 border-orange-100 hover:bg-orange-50'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${th.dot}`} />
+                  {th.label}
+                </button>
+              ))}
+            </div>
+
             {previewBlobUrl ? (
               <img
                 src={previewBlobUrl}
@@ -478,8 +523,24 @@ export default function BiodataMakerClient() {
                 className="w-full rounded-2xl border border-orange-100 shadow-sm mb-4"
               />
             ) : (
-              <div className="bg-[#fffaf6] border-2 border-orange-200 rounded-2xl overflow-hidden mb-4">
-                <div className="bg-gradient-to-br from-[#5c1d0c] via-[#9a3412] to-[#ea580c] p-4 text-white">
+              <div
+                className={`rounded-2xl overflow-hidden mb-4 border-2 ${
+                  theme === 'royal_maroon'
+                    ? 'bg-[#fff5f7] border-rose-200'
+                    : theme === 'cream_gold'
+                      ? 'bg-[#fefce8] border-amber-300'
+                      : 'bg-[#fffaf6] border-orange-200'
+                }`}
+              >
+                <div
+                  className={`p-4 text-white bg-gradient-to-br ${
+                    theme === 'royal_maroon'
+                      ? 'from-[#4c0519] via-[#881337] to-[#be123c]'
+                      : theme === 'cream_gold'
+                        ? 'from-[#3b2204] via-[#78350f] to-[#b45309]'
+                        : 'from-[#5c1d0c] via-[#9a3412] to-[#ea580c]'
+                  }`}
+                >
                   <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider opacity-85 mb-2">
                     <span>{form.gender === 'female' ? 'BRIDE BIODATA' : 'GROOM BIODATA'}</span>
                     <span>Wedly Biodata</span>

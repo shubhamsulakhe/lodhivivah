@@ -6,6 +6,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const staticRoutes: { path: string; priority: number; freq: 'daily' | 'weekly' | 'monthly' }[] = [
     { path: '/', priority: 1.0, freq: 'daily' },
+    { path: '/kundli-milan', priority: 0.95, freq: 'weekly' },
     { path: '/biodata-maker', priority: 0.95, freq: 'weekly' },
     { path: '/events', priority: 0.9, freq: 'daily' },
     { path: '/samaj', priority: 0.9, freq: 'weekly' },
